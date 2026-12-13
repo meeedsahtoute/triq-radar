@@ -1,52 +1,76 @@
-# TriqRadar — Tactical Road Safety & Radar Intelligence (Morocco)
+# TriqRadar — Road Safety & Radar Intelligence (Morocco)
 
-TriqRadar is a dark-mode, full-stack Next.js (App Router) + TypeScript + Tailwind CSS road-safety intelligence platform built for Moroccan drivers. It allows inspecting any itinerary across Morocco from home before driving using open APIs, real spatial buffering, crowdsourced live alerts, historical hotspot analytics, Co-Pilot audio warnings, and Darija/French + Telegram bot reporting.
+A dark-mode, full-stack road safety and radar intelligence platform tailored for Moroccan drivers. Inspect any itinerary before driving with real OSRM road geometry, 200-meter Haversine corridor filtering, bilingual Darija/French quick reporting, a Telegram community bot, and real-time voice Co-Pilot alerts.
 
-> **Zero-Config Local Mode:** TriqRadar runs 100% out of the box with ZERO paid API keys or external database setup using free open geospatial services (OpenStreetMap Nominatim, Overpass API, OSM Tiles, Esri Satellite, OSRM Public Routing) paired with curated Moroccan fallbacks and local JSON persistence (auto-switching to `/tmp/triq-radar` on Vercel read-only filesystems).
-
----
-
-## Core Features
-
-### 1. Route X-Ray (`200m` Spatial Buffer Engine)
-- **Morocco Autocomplete & Presets:** Debounced (`400ms`) Nominatim geocoding (`countrycodes=ma`) via `/api/geocode` plus instant local city suggestions and one-click presets (`Nador → Oujda`, `Driouch → Nador`, `Nador → Al Hoceima`, `Casablanca → Rabat`, `Tangier → Tetouan`).
-- **OSRM Real Road Geometry:** Fetches primary and alternative routes via `/api/route` with automatic polyline rendering and graceful fallback estimation.
-- **Exact Haversine & Segment Projection (`src/lib/geo.ts`):** Scans fixed radars, active community reports, and historical ambush hotspots within a **200-meter corridor** along the polyline, computes exact **kilometer markers (`KM X.X`)**, sorts hazards in driving order, and calculates a **Route Risk Score (0–100)** (`CLEAR`, `CAUTION — USUAL HOTSPOTS`, `HIGH ALERT — LIVE REPORTS`).
-- **Interactive Kilometer Timeline:** Clicking any hazard smoothly flies the map to the coordinate and opens its live popup.
-
-### 2. Fixed Speed Cameras (Overpass + 66-Camera Curated Fallback)
-- `/api/radars/fixed` queries OpenStreetMap Overpass (`node["highway"="speed_camera"]` in Morocco's bounding box `27.6,-13.2,35.95,-0.99`) with a 24-hour memory + disk cache (`data/fixed-radars-cache.json`, or `/tmp/triq-radar/fixed-radars-cache.json` on Vercel).
-- Automatically merges and deduplicates with `src/data/moroccoFixedRadars.ts` (66 realistic cameras across Oriental Nador/Selouane/Driouch/Al Hoceima/Berkane/Oujda/Taourirt and major national highways A1/A2/A3/A5/A7/N2/N16).
-
-### 3. Live Crowdsourced Reports, TTL, Realtime & Telegram Bot
-- **Web Reporting:** Tap **"Report Alert"** -> click anywhere on the map (or use GPS) to drop `mobile_radar`, `checkpoint`, `traffic`, or `hazard` alerts with a **45-minute TTL**, `+15 min` extension on **Still there 👍**, and auto-expiration at `goneVotes >= 3`.
-- **Telegram Bot Webhook (`/api/telegram/webhook`):** Submit alerts via natural Darija/French text (`"/report kayn radar f dakhla d selouane"`), native Telegram Location pins (with Inline Keyboard type switcher), `/status`, and `/help`. Reports submitted from Telegram show a **`via Telegram`** badge and direct `/?lat=...&lng=...` map links.
-- **Multi-Device Sync:** Polls `/api/reports` every `20s` when visible, or subscribes to **Supabase Realtime** when public Supabase keys are configured.
-
-### 4. Historical Ambush Heatmap ("الكماين المعتادة")
-- Toggleable glowing heat zones with a **Time-of-Day Filter** (`All Day`, `Morning 07h–12h`, `Afternoon 12h–18h`, `Night 18h–02h`) dynamically recalculating hotspot probability percentages and Route X-Ray caution scoring.
-
-### 5. AI Darija / French Quick-Report Parser ("بلّغ بالدارجة")
-- Type or dictate (Web Speech API) natural Moroccan Darija or French such as:
-  - `"kayn radar mtehrrek f dakhla d selouane jiha rond-point"`
-  - `"barrage police f triq oujda qbel berkane"`
-- `/api/parse-report` extracts `{ type, locationQuery, speedLimit?, note, confidence }` using Gemini if `GEMINI_API_KEY` is configured, or falls back seamlessly to `src/lib/darijaParser.ts`.
-
-### 6. Co-Pilot Audio Alert Mode ("وضع السياقة الصوتي")
-- **Spatial Proximity & Forward Cone (`src/lib/copilot.ts`):** Evaluates distance and travel bearing against fixed cameras, live alerts, and optional ambush zones with two-stage warnings (`500m` early + `150m` imminent), overspeed detection, and anti-spam cooldowns.
-- **Zero-Dependency Audio (`src/lib/copilotAudio.ts`):** Synthesizes Web Audio API chimes + bilingual `speechSynthesis` voice warnings (`FR` & `دارجة`), unlocking safely on user gesture for iOS Safari & mobile browsers.
-- **Live GPS + Wake Lock + Simulate Drive (`src/hooks/useCoPilot.ts`):** Tracks real GPS via `watchPosition`, holds Screen Wake Lock while driving, or lets you simulate any loaded Route X-Ray at `1x / 5x / 15x` right from home.
+- **Live Web App:** [https://triq-radar.vercel.app](https://triq-radar.vercel.app)
+- **Telegram Bot:** `@triqradar_ma_bot`
 
 ---
 
-## Local Development
+## Key Features
+
+- **Route X-Ray (`200m` Spatial Buffer):** Computes real driving paths via OSRM (`/api/route`) and scans every fixed speed camera, active live report, and historical hotspot within a 200-meter corridor along the polyline (`src/lib/geo.ts`), ordered by kilometer marker (`KM X.X`) with a `0–100` vigilance score (`CLEAR`, `CAUTION`, `HIGH ALERT`).
+- **Darija & French AI Parser (`gemini-3.5-flash-lite` + Deterministic Fallback):** Parses natural Moroccan Darija, Arabic script, and French (e.g., `"kayn radar f dakhla d selouane"` or `"mabin tazaghine w hoceima"`) via `/api/parse-report` with Web Speech API voice input, OSRM corridor midpoint estimation, and low-confidence protection against unrecognizable queries.
+- **Telegram Community Bot (`/api/telegram/webhook`):** Supports live alert submission (via Darija/French text or native Telegram Location pins with Inline Keyboard type selection) as well as **non-mutating `/check` road queries** (e.g. `/check tazaghine hoceima`, `"wach kayn chi radar f selouane?"`, `"واش كاين شي براج ف الدخلة د سلوان؟"`).
+- **Driver Co-Pilot Audio Mode (`src/lib/copilot.ts`):** Real-time GPS (`watchPosition`) and Screen Wake Lock tracking with ±65° forward-cone filtering, two-stage proximity warnings (`500m` early + `150m` imminent), overspeed alerts, synthesized Web Audio chimes + `speechSynthesis` (`FR` / `دارجة`), and an interactive **Simulate Drive** mode (`1x / 5x / 15x`) along any loaded route.
+- **Resilient Storage & Sync:** Uses Supabase PostgreSQL (`supabase/schema.sql`) when configured, with automatic fallback to local JSON (`data/reports.json`) or `/tmp/triq-radar/reports.json` on Vercel serverless (`VERCEL=1`), plus 20s visibility-aware polling and optional Supabase Realtime.
+
+---
+
+## Data Transparency
+
+TriqRadar separates data sources clearly so drivers know what is verified live vs. indicative:
+
+1. **Live Community Reports (`45 min` TTL):** Submitted directly by web users or via `@triqradar_ma_bot` (`via Telegram` badge). Confirmed by drivers (`+15 min`) or auto-expired after `goneVotes >= 3` or TTL expiration. `Live Only` mode strictly excludes seeded demo items.
+2. **Fixed Speed Cameras (`Repères indicatifs (OSM / Communauté)`):** Fetched from OpenStreetMap Overpass (`node["highway"="speed_camera"]` across Morocco with 24h caching) and merged with 66 indicative highway/national road reference points (`src/data/moroccoFixedRadars.ts`) when Overpass is rate-limited or unavailable.
+3. **Historical Ambush Zones (`Estimation communautaire`):** Static community-estimated hotspot corridors (`src/data/moroccoAmbushZones.ts`) with time-of-day probability windows (`Morning`, `Afternoon`, `Night`), explicitly badged as community estimates rather than official telemetry.
+
+---
+
+## Tech Stack & Architecture
+
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript (`strict: true`), Tailwind CSS v4
+- **Mapping & Geo:** Leaflet (`ssr: false`), OpenStreetMap Tiles (`Tactique` CSS dark-filtered & `Clair`), Esri World Imagery (`Satellite`), Nominatim Geocoding, OSRM Routing, custom Haversine & tangent-plane projection engine (`src/lib/geo.ts`)
+- **AI & Messaging:** Google Gemini (`gemini-3.5-flash-lite`) + deterministic regex/lexicon fallback (`src/lib/darijaParser.ts`), Telegram Bot API webhook (`src/lib/telegram.ts`)
+- **Database & Hosting:** Supabase PostgreSQL + RLS (`supabase/schema.sql`), Vercel Serverless Functions
+- **Testing:** Vitest (`tests/geo.test.ts`, `tests/darijaParser.test.ts`, `tests/copilot.test.ts`, `tests/telegram.test.ts`)
+
+```text
+src/
+├── app/
+│   ├── api/
+│   │   ├── geocode/route.ts          # Nominatim + Morocco local place lookup
+│   │   ├── route/route.ts            # OSRM routing proxy + alternatives
+│   │   ├── radars/fixed/route.ts     # Overpass speed_camera + 24h cache + fallback
+│   │   ├── reports/route.ts          # Active reports CRUD + Demo/Live mode
+│   │   ├── reports/[id]/vote/route.ts# Confirm (+15m) / Gone (3x auto-expire)
+│   │   ├── parse-report/route.ts     # Gemini 3.5 Flash Lite + Darija parser
+│   │   └── telegram/
+│   │       ├── webhook/route.ts      # Telegram updates, /check queries, location pins
+│   │       └── setup/route.ts        # Protected webhook registration helper
+│   └── page.tsx
+├── components/                       # TacticalMap, RouteXRayPanel, CoPilotHud, TopCommandBar
+├── data/                             # Curated places, fixed radars, ambush estimates, demo seeds
+├── hooks/useCoPilot.ts               # GPS watchPosition, Wake Lock, route simulator
+└── lib/
+    ├── geo.ts                        # Haversine + 200m polyline buffer + risk scoring
+    ├── copilot.ts & copilotAudio.ts  # Bearing cone alerts & Web Audio/Speech synthesis
+    ├── darijaParser.ts               # Deterministic Darija/Arabic/French NLP + corridor check
+    ├── telegram.ts                   # Bot command, /check query & callback handlers
+    └── repositories/                 # ReportsRepository (Supabase + Resilient JSON/tmp)
+```
+
+---
+
+## Local Setup
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open [http://localhost:3000](http://localhost:3000). All core features (Route X-Ray, Co-Pilot, OSM mapping, local report persistence, and Darija parsing) work out of the box with empty `.env.local` values.
 
 ### Verification Commands
 
@@ -59,43 +83,28 @@ npm run build
 
 ---
 
-## Production Deployment (Vercel + Supabase + Telegram Bot)
+## API Endpoints Reference
 
-TriqRadar runs locally with zero configuration, and unlocks cloud Postgres persistence, multi-device Realtime, and Telegram bot ingestion when deployed to Vercel.
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/api/geocode?q=...` | `GET` | Morocco autocomplete via local lexicon + Nominatim (`countrycodes=ma`) |
+| `/api/route?fromLat=...&fromLng=...&toLat=...&toLng=...` | `GET` | OSRM driving route + alternative corridors |
+| `/api/radars/fixed` | `GET` | Overpass `speed_camera` feed (24h cached) + indicative dataset fallback |
+| `/api/reports?mode=demo\|live` | `GET` / `POST` | List active reports (`45m` TTL) or create a new alert |
+| `/api/reports/[id]/vote` | `POST` | Vote `confirm` (`+15 min`) or `gone` (`>= 3` auto-expires) |
+| `/api/parse-report` | `POST` | Parse Darija/French text (`gemini-3.5-flash-lite` + fallback) & geocode |
+| `/api/telegram/webhook` | `GET` / `POST` | Telegram Bot webhook (`x-telegram-bot-api-secret-token` verified) |
+| `/api/telegram/setup` | `POST` | Registers webhook URL & secret via Telegram `setWebhook` |
 
-### Step 1: Set Up Supabase PostgreSQL
-1. Create a free project at [supabase.com](https://supabase.com).
-2. Open the **SQL Editor** in your Supabase Dashboard and paste & run the entire contents of [`supabase/schema.sql`](supabase/schema.sql).
-   - This creates the `public.reports` table, indexes on `expires_at` and `(lat, lng)`, Row Level Security policies, and enables Supabase Realtime.
-3. From **Project Settings → API**, copy:
-   - `SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_URL` (Project URL)
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (`anon` public key)
-   - `SUPABASE_SERVICE_ROLE_KEY` (`service_role` secret — keep server-only!)
+---
 
-### Step 2: Deploy to Vercel
-1. Push your repository to GitHub/GitLab/Bitbucket and import it in [vercel.com](https://vercel.com).
-2. Add the Environment Variables in **Project Settings → Environment Variables** (see [`.env.example`](.env.example)):
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `NEXT_PUBLIC_APP_URL` (e.g. `https://triq-radar.vercel.app`)
-   - `GEMINI_API_KEY` *(optional, improves freeform Darija/French parsing)*
-   - `TELEGRAM_BOT_TOKEN` & `TELEGRAM_WEBHOOK_SECRET` *(added in Step 3)*
-3. Deploy! Even if Supabase env vars are omitted, Vercel deployments automatically write temporary fallback caches to `/tmp/triq-radar` (`VERCEL=1` safe).
+## Production Setup (Supabase + Vercel + Telegram)
 
-### Step 3: Create & Connect Your Telegram Bot
-1. Message `@BotFather` on Telegram and run `/newbot`, then copy your bot token (`TELEGRAM_BOT_TOKEN`).
-2. Generate a random webhook secret string (e.g. `openssl rand -hex 24`) as `TELEGRAM_WEBHOOK_SECRET` and add both to Vercel env vars (then redeploy).
-3. Register the webhook with Telegram using either the CLI script or HTTP endpoint:
-   ```bash
-   # Put TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, and NEXT_PUBLIC_APP_URL in .env.local
-   npm run telegram:webhook
-   ```
-   Or invoke `POST https://<your-domain>/api/telegram/setup` with header `x-telegram-bot-api-secret-token: <TELEGRAM_WEBHOOK_SECRET>`.
-4. Test in Telegram by sending `/start`, a Darija message like `/report kayn radar f dakhla d selouane`, or dropping a native 📍 Location pin!
+1. **Supabase:** Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor to create `public.reports`, indexes, RLS policy, and Realtime publication.
+2. **Vercel:** Configure environment variables from [`.env.example`](.env.example) in Vercel Project Settings (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `GEMINI_API_KEY`, and optionally your public `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+3. **Telegram Webhook:** Run `npm run telegram:webhook` (or [`scripts/set-telegram-webhook.mjs`](scripts/set-telegram-webhook.mjs)) to bind `https://<your-domain>/api/telegram/webhook`.
 
 ---
 
 ## Disclaimer
-TriqRadar is a community road-safety and speed-limit awareness tool designed to promote cautious driving and adherence to Morocco's Code de la Route.
+TriqRadar is a community road-safety and speed-limit awareness tool intended to promote cautious driving and respect for Morocco's Code de la Route.

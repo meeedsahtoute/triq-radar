@@ -93,7 +93,13 @@ const KEYWORD_RULES: KeywordRule[] = [
 ];
 
 const SPATIAL_PREPOSITION_REGEX =
-  /(?:\b(?:f|fi|à|a|au|aux|sur|vers|jiha|jihat|dakhla\s+(?:d|dyal|de)|dkhla\s+(?:d|dyal)|khrouj\s+(?:d|dyal|de)|entr[ée]e\s+(?:de|d')?|sortie\s+(?:de|d')?|pr[èe]s\s+(?:de|d')?|qbel|qbal|avant|ba3d|b3d|apr[èe]s|hda|hdah|triq|route\s+(?:de|d')?|autoroute|rocade)\b|(?:فـ?|في|جهة|الداخلة\s+د|الدخلة\s+د|قبل|بعد|حدا|طريق))/i;
+  /(?:\b(?:f|fi|à|a|au|aux|sur|vers|jiha|jihat|dakhla\s+(?:d|dyal|de)|dkhla\s+(?:d|dyal)|khrouj\s+(?:d|dyal|de)|entr[ée]e\s+(?:de|d')?|sortie\s+(?:de|d')?|pr[èe]s\s+(?:de|d')?|qbel|qbal|avant|ba3d|b3d|apr[èe]s|hda|hdah|mabin|bin|entre|between|triq|treq|route\s+(?:de|d')?|autoroute|rocade)\b|(?:فـ?|في|جهة|الداخلة\s+د|الدخلة\s+د|قبل|بعد|حدا|مابين|بين|طريق))/i;
+
+const CORRIDOR_REGEX =
+  /(?:\b(?:mabin|bin|entre|between)\b|مابين|بين)\s+([^\s,;]+(?:\s+[^\s,;]+){0,3}?)\s+(?:\b(?:w|o|et|and|à|vers)\b|و)\s+([^\s,;?!؟]+(?:\s+[^\s,;?!؟]+){0,2})/i;
+
+const RECOGNIZED_ROAD_HINT_REGEX =
+  /\b(?:autoroute|rocade|boulevard|bd|avenue|av|rue|hay|quartier|n\d{1,2}|a\d{1,2}|r\d{3})\b/i;
 
 const NOISE_WORDS = new Set([
   "kayn",
@@ -170,7 +176,15 @@ const NOISE_WORDS = new Set([
   "hdah",
   "pres",
   "près",
+  "mabin",
+  "bin",
+  "entre",
+  "between",
+  "w",
+  "et",
+  "and",
   "triq",
+  "treq",
   "route",
   "rond-point",
   "rond",
@@ -197,6 +211,8 @@ const NOISE_WORDS = new Set([
   "قبل",
   "بعد",
   "حدا",
+  "مابين",
+  "بين",
   "د",
 ]);
 
@@ -220,38 +236,16 @@ function extractSpeedLimit(text: string): number | undefined {
   return undefined;
 }
 
-function findBestMoroccoPlaceFromPhrase(
+export function findOrderedMoroccoPlacesInText(
   phrase: string,
-): { placeName: string; index: number; isAnchorTarget: boolean } | null {
+): Array<{ placeName: string; index: number }> {
   const lower = phrase.toLowerCase();
-  const anchorMatch = lower.match(
-    /(?:qbel|avant|ba3d|apr[èe]s|dakhla\s+(?:d|dyal|de)|dkhla\s+(?:d|dyal)|entr[ée]e\s+(?:de|d')?|sortie\s+(?:de|d')?|pr[èe]s\s+(?:de|d')?|hda|قبل|بعد|الدخلة\s+د|الداخلة\s+د)\s+([^\s,;]+(?:\s+[^\s,;]+)?)/i,
-  );
-
-  if (anchorMatch) {
-    const anchorTarget = anchorMatch[1].toLowerCase();
-    for (const place of MOROCCO_PLACES) {
-      for (const alias of place.aliases) {
-        if (anchorTarget.includes(alias)) {
-          return {
-            placeName: place.shortName,
-            index: lower.indexOf(alias),
-            isAnchorTarget: true,
-          };
-        }
-      }
-    }
-  }
-
-  // Otherwise scan all known Moroccan places in the phrase; prefer the most specific/latest match
-  let best: { placeName: string; index: number; isAnchorTarget: boolean } | null =
-    null;
+  const hits: Array<{ placeName: string; index: number; len: number }> = [];
 
   for (const place of MOROCCO_PLACES) {
     for (const alias of place.aliases) {
       const idx = lower.indexOf(alias);
       if (idx === -1) continue;
-      // Ensure word boundary for short ASCII aliases
       const isAscii = /^[a-z0-9\s'-]+$/i.test(alias);
       if (isAscii) {
         const before = idx === 0 ? " " : lower[idx - 1];
@@ -261,22 +255,56 @@ function findBestMoroccoPlaceFromPhrase(
           continue;
         }
       }
-      if (!best || idx >= best.index) {
-        best = {
-          placeName: place.shortName,
-          index: idx,
-          isAnchorTarget: false,
-        };
-      }
+      hits.push({ placeName: place.shortName, index: idx, len: alias.length });
     }
   }
 
-  return best;
+  // Sort by position in sentence (and longest alias first on tie)
+  hits.sort((a, b) => a.index - b.index || b.len - a.len);
+
+  const unique: Array<{ placeName: string; index: number }> = [];
+  const seen = new Set<string>();
+  for (const h of hits) {
+    if (!seen.has(h.placeName)) {
+      seen.add(h.placeName);
+      unique.push({ placeName: h.placeName, index: h.index });
+    }
+  }
+  return unique;
+}
+
+function findBestMoroccoPlaceFromPhrase(
+  phrase: string,
+): { placeName: string; index: number; isAnchorTarget: boolean } | null {
+  const lower = phrase.toLowerCase();
+  const anchorMatch = lower.match(
+    /(?:qbel|avant|ba3d|apr[èe]s|dakhla\s+(?:d|dyal|de)|dkhla\s+(?:d|dyal)|entr[ée]e\s+(?:de|d')?|sortie\s+(?:de|d')?|pr[èe]s\s+(?:de|d')?|hda|قبل|بعد|الدخلة\s+د|الداخلة\s+د)\s+([^\s,;]+(?:\s+[^\s,;]+)?)/i,
+  );
+
+  if (anchorMatch) {
+    const anchorHits = findOrderedMoroccoPlacesInText(anchorMatch[1]);
+    if (anchorHits.length > 0) {
+      return {
+        placeName: anchorHits[0].placeName,
+        index: lower.indexOf(anchorHits[0].placeName.toLowerCase()),
+        isAnchorTarget: true,
+      };
+    }
+  }
+
+  const ordered = findOrderedMoroccoPlacesInText(phrase);
+  if (ordered.length === 0) return null;
+  const last = ordered[ordered.length - 1];
+  return {
+    placeName: last.placeName,
+    index: last.index,
+    isAnchorTarget: false,
+  };
 }
 
 function cleanLocationTokens(phrase: string): string {
   const cleaned = phrase
-    .replace(/[.,!?;:()"']/g, " ")
+    .replace(/[.,!?;:()"'؟]/g, " ")
     .replace(/\b(?:d'|l')\b/gi, " ")
     .replace(/\b(?:d'|l')([a-z\u0600-\u06FF]+)/gi, "$1")
     .split(/\s+/)
@@ -288,6 +316,25 @@ function cleanLocationTokens(phrase: string): string {
     });
 
   return cleaned.join(" ").trim();
+}
+
+export function extractCorridorEndpoints(
+  text: string,
+): [string, string] | undefined {
+  const corridorMatch = CORRIDOR_REGEX.exec(text);
+  if (!corridorMatch) return undefined;
+
+  const leftHits = findOrderedMoroccoPlacesInText(corridorMatch[1]);
+  const rightHits = findOrderedMoroccoPlacesInText(corridorMatch[2]);
+
+  const left = leftHits[0]?.placeName || cleanLocationTokens(corridorMatch[1]);
+  const right =
+    rightHits[0]?.placeName || cleanLocationTokens(corridorMatch[2]);
+
+  if (left && right && left.toLowerCase() !== right.toLowerCase()) {
+    return [left, right];
+  }
+  return undefined;
 }
 
 export function parseDarijaReport(rawInput: string): ParsedDarijaReport {
@@ -342,11 +389,10 @@ export function parseDarijaReport(rawInput: string): ParsedDarijaReport {
       .slice(prepMatch.index + prepMatch[0].length)
       .replace(/^[\s:,-]+/, "")
       .trim();
-    // Keep the preposition context if it starts with triq/route/autoroute/rocade
-    if (/^(?:triq|route|autoroute|rocade|طريق)/i.test(prepMatch[0])) {
+    if (/^(?:triq|treq|route|autoroute|rocade|طريق)/i.test(prepMatch[0])) {
       rawLocationPhrase = `${prepMatch[0]} ${rawLocationPhrase}`.trim();
     } else if (
-      /^(?:dakhla|dkhla|khrouj|entr[ée]e|sortie|الداخلة|الدخلة)/i.test(
+      /^(?:dakhla|dkhla|khrouj|entr[ée]e|sortie|mabin|bin|entre|between|الداخلة|الدخلة|مابين|بين)/i.test(
         prepMatch[0],
       )
     ) {
@@ -354,6 +400,25 @@ export function parseDarijaReport(rawInput: string): ParsedDarijaReport {
     }
   } else {
     rawLocationPhrase = text;
+  }
+
+  // Check for ambiguous between-cities corridor ("mabin A w B", "entre A et B")
+  const corridorEndpoints =
+    extractCorridorEndpoints(rawLocationPhrase) ??
+    extractCorridorEndpoints(text);
+
+  if (corridorEndpoints) {
+    const [fromName, toName] = corridorEndpoints;
+    return {
+      type: bestType,
+      locationQuery: `${fromName} ↔ ${toName}`,
+      rawLocationPhrase: rawLocationPhrase || text,
+      ...(typeof speedLimit === "number" ? { speedLimit } : {}),
+      note: text,
+      confidence: 0.55,
+      matchedKeywords,
+      corridorEndpoints,
+    };
   }
 
   const knownPlace =
@@ -364,11 +429,20 @@ export function parseDarijaReport(rawInput: string): ParsedDarijaReport {
   const locationQuery =
     knownPlace?.placeName || cleanedPhrase || cleanLocationTokens(text);
 
-  let confidence = 0.35;
-  if (bestScore > 0) confidence += 0.35;
-  if (knownPlace) confidence += 0.2;
-  else if (cleanedPhrase.length >= 3) confidence += 0.12;
-  if (prepMatch) confidence += 0.08;
+  const hasRecognizedRoad = RECOGNIZED_ROAD_HINT_REGEX.test(
+    `${rawLocationPhrase} ${text}`,
+  );
+
+  let confidence: number;
+  if (knownPlace) {
+    confidence = 0.55 + (bestScore > 0 ? 0.35 : 0) + (prepMatch ? 0.08 : 0);
+  } else if (hasRecognizedRoad && cleanedPhrase.length >= 3) {
+    confidence = 0.4 + (bestScore > 0 ? 0.25 : 0);
+  } else {
+    // Unknown/unverified location phrase -> cap honestly <= 0.30
+    confidence = bestScore > 0 ? 0.25 : 0.15;
+  }
+
   confidence = Math.min(0.98, Math.round(confidence * 100) / 100);
 
   return {

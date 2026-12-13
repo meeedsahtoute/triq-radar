@@ -94,6 +94,108 @@ export const MOROCCO_PLACES: MoroccoPlaceEntry[] = [
     aliases: ["imzouren", "إمزورن", "امزورن"],
   },
   {
+    id: "ma-tazaghine",
+    displayName: "Tazaghine, Driouch, Oriental, Morocco",
+    shortName: "Tazaghine",
+    city: "Tazaghine",
+    region: "Oriental",
+    lat: 35.18338,
+    lng: -3.507493,
+    source: "local",
+    aliases: ["tazaghine", "tazagine", "تازاغين"],
+  },
+  {
+    id: "ma-temsamane",
+    displayName: "Temsamane, Driouch, Oriental, Morocco",
+    shortName: "Temsamane",
+    city: "Temsamane",
+    region: "Oriental",
+    lat: 35.117525,
+    lng: -3.641297,
+    source: "local",
+    aliases: ["temsamane", "temsaman", "تمسمان"],
+  },
+  {
+    id: "ma-boudinar",
+    displayName: "Boudinar, Driouch, Oriental, Morocco",
+    shortName: "Boudinar",
+    city: "Boudinar",
+    region: "Oriental",
+    lat: 35.154017,
+    lng: -3.632216,
+    source: "local",
+    aliases: ["boudinar", "بودينار"],
+  },
+  {
+    id: "ma-ajdir",
+    displayName: "Ajdir, Al Hoceima, Morocco",
+    shortName: "Ajdir",
+    city: "Ajdir",
+    region: "Tanger-Tetouan-Al Hoceima",
+    lat: 35.193229,
+    lng: -3.915209,
+    source: "local",
+    aliases: ["ajdir", "أجدير", "اجدير"],
+  },
+  {
+    id: "ma-ketama",
+    displayName: "Ketama, Al Hoceima, Morocco",
+    shortName: "Ketama",
+    city: "Ketama",
+    region: "Tanger-Tetouan-Al Hoceima",
+    lat: 34.888108,
+    lng: -4.623868,
+    source: "local",
+    aliases: ["ketama", "kétama", "issaguen", "كتامة"],
+  },
+  {
+    id: "ma-targuist",
+    displayName: "Targuist, Al Hoceima, Morocco",
+    shortName: "Targuist",
+    city: "Targuist",
+    region: "Tanger-Tetouan-Al Hoceima",
+    lat: 34.939869,
+    lng: -4.320451,
+    source: "local",
+    aliases: ["targuist", "تارجيست"],
+  },
+  {
+    id: "ma-kariat-arkmane",
+    displayName: "Kariat Arkmane, Nador, Oriental, Morocco",
+    shortName: "Kariat Arkmane",
+    city: "Kariat Arkmane",
+    region: "Oriental",
+    lat: 35.106417,
+    lng: -2.744964,
+    source: "local",
+    aliases: [
+      "kariat arkmane",
+      "kariat arekmane",
+      "arkmane",
+      "arekmane",
+      "قرية أركمان",
+      "أركمان",
+    ],
+  },
+  {
+    id: "ma-ras-kebdana",
+    displayName: "Ras Kebdana (Ras El Ma), Nador, Oriental, Morocco",
+    shortName: "Ras Kebdana",
+    city: "Ras Kebdana",
+    region: "Oriental",
+    lat: 35.137284,
+    lng: -2.422791,
+    source: "local",
+    aliases: [
+      "ras kebdana",
+      "ras el ma",
+      "kebdana",
+      "رأس الماء",
+      "راس الماء",
+      "كبدانة",
+    ],
+  },
+  {
     id: "ma-berkane",
     displayName: "Berkane, Oriental, Morocco",
     shortName: "Berkane",
@@ -436,29 +538,45 @@ export const MOROCCO_PLACES: MoroccoPlaceEntry[] = [
   },
 ];
 
+function hasWholeTokenMatch(text: string, alias: string): boolean {
+  const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(
+    `(?:^|[\\s,'’\\-/])${escaped}(?=$|[\\s,'’\\-/])`,
+    "i",
+  );
+  return pattern.test(text);
+}
+
 export function findLocalMoroccoPlaces(query: string): GeocodedPlace[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return [];
 
-  const exactOrPrefix: GeocodedPlace[] = [];
-  const partial: GeocodedPlace[] = [];
+  const exactMatches: GeocodedPlace[] = [];
+  const tokenOrPrefixMatches: GeocodedPlace[] = [];
 
   for (const place of MOROCCO_PLACES) {
-    const matchesAlias = place.aliases.some(
+    const isExact = place.aliases.some((alias) => alias === normalized);
+    if (isExact) {
+      exactMatches.push(place);
+      continue;
+    }
+
+    const isTokenOrPrefix = place.aliases.some(
       (alias) =>
-        alias === normalized ||
         alias.startsWith(normalized) ||
-        normalized.includes(alias),
+        (normalized.length > alias.length &&
+          hasWholeTokenMatch(normalized, alias)),
     );
-    const matchesShort = place.shortName.toLowerCase().includes(normalized);
-    if (matchesAlias) {
-      exactOrPrefix.push(place);
-    } else if (matchesShort) {
-      partial.push(place);
+    const matchesShortPrefix = place.shortName
+      .toLowerCase()
+      .startsWith(normalized);
+
+    if (isTokenOrPrefix || matchesShortPrefix) {
+      tokenOrPrefixMatches.push(place);
     }
   }
 
-  return [...exactOrPrefix, ...partial].slice(0, 7);
+  return [...exactMatches, ...tokenOrPrefixMatches].slice(0, 7);
 }
 
 function byId(id: string): GeocodedPlace {

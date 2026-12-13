@@ -62,10 +62,26 @@ export class SupabaseReportsRepository implements ReportsRepository {
   >();
 
   constructor(supabaseUrl: string, serviceRoleKey: string) {
+    const fetchWithTimeout: typeof fetch = async (input, init) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      try {
+        return await fetch(input, {
+          ...init,
+          signal: init?.signal ?? controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     this.client = createClient(supabaseUrl, serviceRoleKey, {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
+      },
+      global: {
+        fetch: fetchWithTimeout,
       },
     });
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { findLocalMoroccoPlaces } from "@/data/moroccoPlaces";
 import { parseDarijaReport } from "@/lib/darijaParser";
 
 describe("Darija / French quick-report parser", () => {
@@ -69,5 +70,26 @@ describe("Darija / French quick-report parser", () => {
     );
     expect(result.type).toBe("mobile_radar");
     expect(result.locationQuery).toContain("Boulevard Zerktouni Maarif");
+  });
+
+  it("matches Tazaghine without false substring match to Taza", () => {
+    const matches = findLocalMoroccoPlaces("Tazaghine");
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches[0].shortName).toBe("Tazaghine");
+    expect(matches[0].lat).toBeCloseTo(35.183, 2);
+    expect(matches.some((m) => m.shortName === "Taza")).toBe(false);
+  });
+
+  it("handles corridor phrases honestly with <= 0.60 confidence and rejects gibberish <= 0.30", () => {
+    const corridor = parseDarijaReport(
+      "kayn radar f treq sahel mabin tazaghine w hoceima",
+    );
+    expect(corridor.corridorEndpoints).toEqual(["Tazaghine", "Al Hoceima"]);
+    expect(corridor.confidence).toBeLessThanOrEqual(0.6);
+
+    const fakePlace = parseDarijaReport(
+      "kayn radar f douar xyz998877fake",
+    );
+    expect(fakePlace.confidence).toBeLessThanOrEqual(0.3);
   });
 });

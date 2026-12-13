@@ -168,4 +168,77 @@ describe("Telegram Bot Webhook & Vercel serverless storage", () => {
     expect(resolveWritableDataDir()).toBe(expectedDir);
     expect(getReportsDataFilePath()).toBe(path.join(expectedDir, "reports.json"));
   });
+
+  it("falls back gracefully to JSON/tmp repository if Supabase is unreachable", async () => {
+    process.env.SUPABASE_URL = "https://nonexistent-triq-test.invalid";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
+    process.env.VERCEL = "1";
+    delete process.env.TRIQ_DATA_DIR;
+
+    const repo = getReportsRepository();
+    const demoReports = await repo.listActive("demo");
+    expect(demoReports.length).toBeGreaterThan(0);
+
+    fs.rmSync(path.join(os.tmpdir(), "triq-radar"), {
+      recursive: true,
+      force: true,
+    });
+  }, 10_000);
+
+  it("answers Darija/French road-check questions and /check without creating reports", async () => {
+    const repo = getReportsRepository();
+    const beforeCount = (await repo.listActive("live")).length;
+
+    const q1 = await handleTelegramUpdate(
+      {
+        update_id: 30,
+        message: {
+          message_id: 31,
+          chat: { id: 777, type: "private" },
+          text: "wach kayn chi radar f selouane?",
+        },
+      },
+      { skipOutboundTelegramApi: true },
+    );
+
+    expect(q1.action).toBe("road_check_replied");
+    expect(q1.report).toBeUndefined();
+    expect(q1.replyText).toContain("Selouane");
+    expect(q1.replyText).toContain("Signalements live");
+    expect(q1.replyText).toContain("?lat=");
+
+    const q2 = await handleTelegramUpdate(
+      {
+        update_id: 31,
+        message: {
+          message_id: 32,
+          chat: { id: 777, type: "private" },
+          text: "/check tazaghine hoceima",
+        },
+      },
+      { skipOutboundTelegramApi: true },
+    );
+
+    expect(q2.action).toBe("road_check_replied");
+    expect(q2.report).toBeUndefined();
+    expect(q2.replyText).toContain("Tazaghine");
+    expect(q2.replyText).toContain("Al Hoceima");
+
+    const q3 = await handleTelegramUpdate(
+      {
+        update_id: 32,
+        message: {
+          message_id: 33,
+          chat: { id: 777, type: "private" },
+          text: "واش كاين شي براج ف الدخلة د سلوان؟",
+        },
+      },
+      { skipOutboundTelegramApi: true },
+    );
+    expect(q3.action).toBe("road_check_replied");
+    expect(q3.report).toBeUndefined();
+
+    const afterCount = (await repo.listActive("live")).length;
+    expect(afterCount).toBe(beforeCount);
+  }, 10_000);
 });

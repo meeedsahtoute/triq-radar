@@ -108,19 +108,44 @@ export async function searchMoroccoPlaces(
     // Graceful fallback to curated Moroccan places dictionary
   }
 
-  // Merge local matches first when exact/known, then deduplicate Nominatim results within 1.5km
-  const merged: GeocodedPlace[] = [...localMatches];
-  for (const nom of nominatimMatches) {
+  const normalized = query.toLowerCase();
+  const isExactLocal = (place: GeocodedPlace): boolean =>
+    place.shortName.toLowerCase() === normalized ||
+    Boolean(place.city && place.city.toLowerCase() === normalized);
+
+  const isExactNominatim = (place: GeocodedPlace): boolean => {
+    const firstPart = place.displayName.split(",")[0]?.trim().toLowerCase();
+    return (
+      place.shortName.toLowerCase() === normalized ||
+      firstPart === normalized
+    );
+  };
+
+  const exactLocal = localMatches.filter(isExactLocal);
+  const partialLocal = localMatches.filter((p) => !isExactLocal(p));
+  const exactNominatim = nominatimMatches.filter(isExactNominatim);
+  const partialNominatim = nominatimMatches.filter((p) => !isExactNominatim(p));
+
+  // Prioritize exact local & exact Nominatim matches over partial matches
+  const ordered = [
+    ...exactLocal,
+    ...exactNominatim,
+    ...partialNominatim,
+    ...partialLocal,
+  ];
+
+  const merged: GeocodedPlace[] = [];
+  for (const candidate of ordered) {
     const duplicate = merged.some(
       (existing) =>
         haversineDistanceMeters(
           { lat: existing.lat, lng: existing.lng },
-          { lat: nom.lat, lng: nom.lng },
+          { lat: candidate.lat, lng: candidate.lng },
         ) < 1500 &&
-        existing.shortName.toLowerCase() === nom.shortName.toLowerCase(),
+        existing.shortName.toLowerCase() === candidate.shortName.toLowerCase(),
     );
     if (!duplicate) {
-      merged.push(nom);
+      merged.push(candidate);
     }
   }
 

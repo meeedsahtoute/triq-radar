@@ -136,6 +136,7 @@ export interface ParsedDarijaReport {
   note: string;
   confidence: number;
   matchedKeywords: string[];
+  corridorEndpoints?: [string, string];
 }
 
 export interface RoutePreset {

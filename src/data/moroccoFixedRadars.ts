@@ -257,7 +257,7 @@ export const MOROCCO_FIXED_RADARS: FixedRadar[] = [
     id: "curated-rif-03",
     lat: 35.21093,
     lng: -3.26168,
-    name: "Radar Fixe Ras Kebdana / Kariat",
+    name: "Radar Fixe N16 — Oued Kert / Vers Tazaghine",
     road: "N16",
     city: "Driouch",
     speedLimit: 80,

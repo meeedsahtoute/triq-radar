@@ -765,6 +765,9 @@ export function TacticalMap({
                   </div>
                 </div>
                 <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
+                  <div className="mb-1 inline-block rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
+                    {t.ambushEstimationTag}
+                  </div>
                   <div className="font-mono text-xs font-bold text-amber-300">
                     {resolvedPopupData.zone.probabilities[timeFilter]}%{" "}
                     {t.probabilityLabel} {resolvedPopupData.zone.peakWindow}

@@ -257,6 +257,71 @@ export class JsonFileReportsRepository implements ReportsRepository {
   }
 }
 
+class ResilientReportsRepository implements ReportsRepository {
+  constructor(
+    private readonly primary: ReportsRepository,
+    private readonly fallback: ReportsRepository,
+  ) {}
+
+  private async withFallback<T>(
+    opName: string,
+    runPrimary: () => Promise<T>,
+    runFallback: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await runPrimary();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[TriqRadar] Primary repository (${opName}) failed, using fallback: ${msg}`);
+      return runFallback();
+    }
+  }
+
+  listActive(mode: DataMode, nowMs?: number): Promise<LiveReport[]> {
+    return this.withFallback(
+      "listActive",
+      () => this.primary.listActive(mode, nowMs),
+      () => this.fallback.listActive(mode, nowMs),
+    );
+  }
+
+  create(input: CreateLiveReportInput, nowMs?: number): Promise<LiveReport> {
+    return this.withFallback(
+      "create",
+      () => this.primary.create(input, nowMs),
+      () => this.fallback.create(input, nowMs),
+    );
+  }
+
+  vote(
+    id: string,
+    action: "confirm" | "gone",
+    nowMs?: number,
+  ): Promise<LiveReport | null> {
+    return this.withFallback(
+      "vote",
+      () => this.primary.vote(id, action, nowMs),
+      () => this.fallback.vote(id, action, nowMs),
+    );
+  }
+
+  updateType(id: string, type: LiveReportType): Promise<LiveReport | null> {
+    return this.withFallback(
+      "updateType",
+      () => this.primary.updateType(id, type),
+      () => this.fallback.updateType(id, type),
+    );
+  }
+
+  resetDemoSeeds(nowMs?: number): Promise<LiveReport[]> {
+    return this.withFallback(
+      "resetDemoSeeds",
+      () => this.primary.resetDemoSeeds(nowMs),
+      () => this.fallback.resetDemoSeeds(nowMs),
+    );
+  }
+}
+
 let singletonRepo: ReportsRepository | null = null;
 let singletonConfigKey = "";
 
@@ -270,15 +335,19 @@ export function getReportsRepository(): ReportsRepository {
 
   const configKey =
     supabaseUrl && serviceKey
-      ? `supabase:${supabaseUrl}`
+      ? `supabase:${supabaseUrl}|${dataPath}`
       : `json:${dataPath}`;
 
   if (!singletonRepo || singletonConfigKey !== configKey) {
     singletonConfigKey = configKey;
+    const jsonFallback = new JsonFileReportsRepository(dataPath);
     singletonRepo =
       supabaseUrl && serviceKey
-        ? new SupabaseReportsRepository(supabaseUrl, serviceKey)
-        : new JsonFileReportsRepository(dataPath);
+        ? new ResilientReportsRepository(
+            new SupabaseReportsRepository(supabaseUrl, serviceKey),
+            jsonFallback,
+          )
+        : jsonFallback;
   }
 
   return singletonRepo;

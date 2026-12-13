@@ -1,8 +1,16 @@
 import crypto from "node:crypto";
-import { parseDarijaReport } from "@/lib/darijaParser";
+import { MOROCCO_AMBUSH_ZONES } from "@/data/moroccoAmbushZones";
+import { MOROCCO_FIXED_RADARS } from "@/data/moroccoFixedRadars";
+import {
+  extractCorridorEndpoints,
+  findOrderedMoroccoPlacesInText,
+  parseDarijaReport,
+} from "@/lib/darijaParser";
+import { haversineDistanceMeters, scanRouteHazards } from "@/lib/geo";
+import { searchMoroccoPlaces } from "@/lib/geocodeService";
 import { parseAndGeocodeReport } from "@/lib/reportParserService";
 import { getReportsRepository } from "@/lib/repositories/reportsRepository";
-import type { LiveReport, LiveReportType } from "@/types/triq";
+import type { LatLng, LiveReport, LiveReportType } from "@/types/triq";
 
 export interface TelegramUser {
   id: number;
@@ -72,6 +80,9 @@ const TYPE_LABELS: Record<LiveReportType, string> = {
   traffic: "🚗 Embouteillage / ازدحام",
   hazard: "⚠️ Danger / خطر فـ الطريق",
 };
+
+const QUESTION_INTENT_REGEX =
+  /(?:[?؟]$|^(?:wash|wach|wesh|est-ce\s+qu|y\s+a-?t-?il|kayn\s+chi|kayna\s+chi|kif\s+dayra|kidayra|واش|كاين\s+شي|كاينة\s+شي|كيف\s+دايرة)\b|\b(?:wash|wach|wesh|واش)\s+(?:kayn|kayna|كاين|كاينة)\b)/i;
 
 export function verifyTelegramSecretHeader(
   headerToken: string | null,
@@ -174,15 +185,17 @@ function buildHelpMessage(): string {
   return [
     `📡 *TriqRadar Morocco — Bot Communautaire*`,
     ``,
-    `🇫🇷 Envoyez un message naturel ou un repère GPS :`,
+    `🔍 *Vérifier une route avant de partir :*`,
+    `• \`/check tazaghine hoceima\``,
+    `• \`wach kayn chi radar f selouane?\``,
+    `• \`واش كاين شي براج ف طريق الناظور وجدة؟\``,
+    ``,
+    `🚨 *Signaler une alerte (45 min) :*`,
     `• \`/report kayn radar f dakhla d selouane\``,
     `• \`barrage police f triq oujda qbel berkane\``,
     `• Ou partagez directement une 📍 *Localisation Telegram* !`,
     ``,
-    `🇲🇦 صيفط بلاغ بالدارجة ولا شارك الموقع ديالك 📍:`,
-    `• \`كاين رادار متحرك ف الدخلة د سلوان\``,
-    `• \`/status\` باش تشوف عدد البلاغات الحية دابا`,
-    ``,
+    `• \`/status\` — nombre de signalements actifs`,
     `🗺 Carte en direct : ${appUrl}`,
   ].join("\n");
 }
@@ -192,7 +205,9 @@ function extractCommandInfo(rawText: string): {
   rest: string;
 } {
   const trimmed = rawText.trim();
-  const match = trimmed.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
+  const match = trimmed.match(
+    /^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s+([\s\S]*))?$/i,
+  );
   if (!match) {
     return { command: null, rest: trimmed };
   }
@@ -200,6 +215,217 @@ function extractCommandInfo(rawText: string): {
     command: match[1].toLowerCase(),
     rest: (match[2] ?? "").trim(),
   };
+}
+
+function isQuestionIntent(text: string): boolean {
+  return QUESTION_INTENT_REGEX.test(text.trim());
+}
+
+function stripQuestionFiller(raw: string): string {
+  return raw
+    .replace(/[?؟]+$/g, "")
+    .replace(
+      /^(?:wash|wach|wesh|est-ce\s+qu(?:'|e)?(?:\s+il\s+y\s+a)?|y\s+a-?t-?il|واش|هل)\s+/i,
+      "",
+    )
+    .replace(
+      /^(?:kayn|kayna|كاين|كاينة)\s+(?:chi|شي)?\s*/i,
+      "",
+    )
+    .replace(/^(?:kif\s+dayra|kidayra|كيف\s+دايرة)\s+(?:triq|treq|طريق)?\s*/i, "")
+    .trim();
+}
+
+async function fetchOsrmPolylineOrFallback(
+  from: LatLng,
+  to: LatLng,
+): Promise<LatLng[]> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`,
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        code?: string;
+        routes?: Array<{ geometry?: { coordinates?: Array<[number, number]> } }>;
+      };
+      const pts = json.routes?.[0]?.geometry?.coordinates;
+      if (pts && pts.length >= 2) {
+        return pts.map(([lng, lat]) => ({ lat, lng }));
+      }
+    }
+  } catch {
+    // Fallback straight interpolation if OSRM times out
+  }
+
+  const fallback: LatLng[] = [];
+  for (let i = 0; i <= 20; i += 1) {
+    const t = i / 20;
+    fallback.push({
+      lat: from.lat + t * (to.lat - from.lat),
+      lng: from.lng + t * (to.lng - from.lng),
+    });
+  }
+  return fallback;
+}
+
+async function handleRoadCheckQuery(
+  queryRaw: string,
+  liveReports: LiveReport[],
+): Promise<string> {
+  const cleaned = stripQuestionFiller(queryRaw);
+  const endpoints = extractCorridorEndpoints(cleaned);
+  const orderedKnown = findOrderedMoroccoPlacesInText(cleaned);
+
+  // Two-place route check
+  let fromQuery: string | null = null;
+  let toQuery: string | null = null;
+
+  if (endpoints) {
+    [fromQuery, toQuery] = endpoints;
+  } else if (orderedKnown.length >= 2) {
+    fromQuery = orderedKnown[0].placeName;
+    toQuery = orderedKnown[1].placeName;
+  }
+
+  if (fromQuery && toQuery) {
+    const [fromMatches, toMatches] = await Promise.all([
+      searchMoroccoPlaces(fromQuery),
+      searchMoroccoPlaces(toQuery),
+    ]);
+    const from = fromMatches[0];
+    const to = toMatches[0];
+
+    if (from && to) {
+      const polyline = await fetchOsrmPolylineOrFallback(from, to);
+      const xray = scanRouteHazards({
+        polyline,
+        fixedRadars: MOROCCO_FIXED_RADARS,
+        liveReports,
+        ambushZones: MOROCCO_AMBUSH_ZONES,
+        bufferMeters: 200,
+      });
+
+      const liveItems = xray.hazards.filter((h) => h.kind === "live_report");
+      const fixedItems = xray.hazards.filter((h) => h.kind === "fixed_radar");
+      const ambushItems = xray.hazards.filter((h) => h.kind === "ambush_zone");
+
+      const midPt = polyline[Math.floor(polyline.length / 2)] ?? from;
+      const lines = [
+        `🔍 TriqRadar Check: ${from.shortName} → ${to.shortName} (${xray.totalDistanceKm} km)`,
+        ``,
+        `🔴 Signalements live (45m TTL) : ${liveItems.length}`,
+      ];
+
+      if (liveItems.length === 0) {
+        lines.push(`• Aucun signalement live actif sur cet axe.`);
+      } else {
+        for (const item of liveItems.slice(0, 4)) {
+          const spd = item.speedLimit ? ` (${item.speedLimit} km/h)` : "";
+          lines.push(`• KM ${item.kmMarker.toFixed(1)}: ${item.title}${spd}`);
+        }
+      }
+
+      lines.push(``);
+      lines.push(
+        `📷 Repères fixes indicatifs (OSM/Communauté, 200m) : ${fixedItems.length}`,
+      );
+      for (const item of fixedItems.slice(0, 4)) {
+        const spd = item.speedLimit ? ` (${item.speedLimit} km/h)` : "";
+        lines.push(`• KM ${item.kmMarker.toFixed(1)}: ${item.title}${spd}`);
+      }
+
+      if (ambushItems.length > 0) {
+        lines.push(``);
+        lines.push(
+          `⚠️ Zones habituelles (estimation communautaire) : ${ambushItems.length}`,
+        );
+      }
+
+      lines.push(``);
+      lines.push(`🗺 Carte: ${buildMapLink(midPt.lat, midPt.lng)}`);
+      return lines.join("\n");
+    }
+  }
+
+  // Single-place area check
+  let singlePlaceQuery = orderedKnown[0]?.placeName;
+  if (!singlePlaceQuery) {
+    const parsed = parseDarijaReport(cleaned);
+    singlePlaceQuery = parsed.locationQuery;
+  }
+
+  const placeMatches = singlePlaceQuery
+    ? await searchMoroccoPlaces(singlePlaceQuery)
+    : [];
+  const place = placeMatches[0];
+
+  if (!place) {
+    return [
+      `🔍 Précisez la ville ou le trajet à vérifier :`,
+      `• \`/check tazaghine hoceima\``,
+      `• \`wach kayn chi radar f selouane?\``,
+    ].join("\n");
+  }
+
+  const RADIUS_METERS = 12_000;
+  const nearbyLive = liveReports
+    .map((r) => ({
+      report: r,
+      distKm:
+        Math.round(
+          (haversineDistanceMeters(place, { lat: r.lat, lng: r.lng }) / 1000) *
+            10,
+        ) / 10,
+    }))
+    .filter((x) => x.distKm * 1000 <= RADIUS_METERS)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const nearbyFixed = MOROCCO_FIXED_RADARS.map((r) => ({
+    radar: r,
+    distKm:
+      Math.round(
+        (haversineDistanceMeters(place, { lat: r.lat, lng: r.lng }) / 1000) *
+          10,
+      ) / 10,
+  }))
+    .filter((x) => x.distKm * 1000 <= RADIUS_METERS)
+    .sort((a, b) => a.distKm - b.distKm);
+
+  const lines = [
+    `🔍 TriqRadar Check: ${place.shortName} (rayon 12 km)`,
+    ``,
+    `🔴 Signalements live actifs : ${nearbyLive.length}`,
+  ];
+
+  if (nearbyLive.length === 0) {
+    lines.push(`• Aucun signalement live en cours dans cette zone.`);
+  } else {
+    for (const item of nearbyLive.slice(0, 4)) {
+      lines.push(
+        `• ${TYPE_LABELS[item.report.type]} à ${item.distKm} km — ${item.report.locationLabel}`,
+      );
+    }
+  }
+
+  lines.push(``);
+  lines.push(
+    `📷 Repères fixes indicatifs (OSM/Communauté) : ${nearbyFixed.length}`,
+  );
+  for (const item of nearbyFixed.slice(0, 3)) {
+    const spd = item.radar.speedLimit
+      ? ` (${item.radar.speedLimit} km/h)`
+      : "";
+    lines.push(`• ${item.radar.name}${spd} à ${item.distKm} km`);
+  }
+
+  lines.push(``);
+  lines.push(`🗺 Carte: ${buildMapLink(place.lat, place.lng)}`);
+  return lines.join("\n");
 }
 
 export async function handleTelegramUpdate(
@@ -344,7 +570,26 @@ export async function handleTelegramUpdate(
     return { ok: true, action: "status_sent", replyText: statusText };
   }
 
-  // 5. Text alert parsing (/report, /radar, /barrage, or natural Darija/French)
+  // 5. Question / Road-Check Mode (/check or natural Darija/French question)
+  if (command === "check" || (!command && isQuestionIntent(text))) {
+    const liveReports = await repo.listActive("live");
+    const checkReply = await handleRoadCheckQuery(
+      command === "check" ? rest : text,
+      liveReports,
+    );
+    await callTelegramApi(
+      "sendMessage",
+      {
+        chat_id: chatId,
+        text: checkReply,
+        disable_web_page_preview: true,
+      },
+      skipApi,
+    );
+    return { ok: true, action: "road_check_replied", replyText: checkReply };
+  }
+
+  // 6. Text alert parsing (/report, /radar, /barrage, or natural Darija/French)
   const isExplicitReportCommand =
     command === "report" ||
     command === "radar" ||
@@ -394,8 +639,7 @@ export async function handleTelegramUpdate(
 
   if (!matchedPlace) {
     if (!isGroup || isExplicitReportCommand) {
-      const notFoundText =
-        languageFallbackNotFound(parsed.locationQuery);
+      const notFoundText = languageFallbackNotFound(parsed.locationQuery);
       await callTelegramApi(
         "sendMessage",
         { chat_id: chatId, text: notFoundText },

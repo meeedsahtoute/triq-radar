@@ -68,6 +68,7 @@ export interface Translations {
   architectureNote: string;
   fixedRadarSourceOsm: string;
   fixedRadarSourceCurated: string;
+  ambushEstimationTag: string;
   routeFallbackNotice: string;
   sheetExpand: string;
   sheetCollapse: string;
@@ -192,7 +193,8 @@ export const I18N: Record<Language, Translations> = {
     architectureNote:
       "Sources 100% ouvertes : OpenStreetMap (Overpass & Nominatim), OSRM Public Routing, et dataset national de secours.",
     fixedRadarSourceOsm: "OpenStreetMap Live",
-    fixedRadarSourceCurated: "Base Maroc vérifiée",
+    fixedRadarSourceCurated: "Repères indicatifs (OSM / Communauté)",
+    ambushEstimationTag: "Estimation communautaire",
     routeFallbackNotice:
       "Itinéraire estimé (OSRM temporairement ralenti) — distance approximative.",
     sheetExpand: "Voir le X-Ray",
@@ -316,7 +318,8 @@ export const I18N: Record<Language, Translations> = {
     architectureNote:
       "مصادر مجانية 100%: OpenStreetMap (Overpass و Nominatim)، OSRM لتخطيط المسارات، وقاعدة رادارات المغرب.",
     fixedRadarSourceOsm: "OpenStreetMap مباشر",
-    fixedRadarSourceCurated: "قاعدة المغرب الموثقة",
+    fixedRadarSourceCurated: "نقاط استرشادية (OSM / المجتمع)",
+    ambushEstimationTag: "تقدير مجتمعي",
     routeFallbackNotice:
       "مسار تقريبي (سيرفر المسارات تقيل شوية دابا).",
     sheetExpand: "شوف تحليل الطريق",
