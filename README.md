@@ -1,14 +1,22 @@
-# TriqRadar — Road Safety & Radar Intelligence (Morocco)
-
-A dark-mode, full-stack road safety and radar intelligence platform tailored for Moroccan drivers. Inspect any itinerary before driving with real OSRM road geometry, 200-meter Haversine corridor filtering, bilingual Darija/French quick reporting, a Telegram community bot, and real-time voice Co-Pilot alerts.
-
-- **Live Web App:** [https://triq-radar.vercel.app](https://triq-radar.vercel.app)
-- **Telegram Bot:** `@triqradar_ma_bot`
+<div align="center">
+  <img src="./public/logo.svg" alt="TriqRadar Logo" width="56" height="56" />
+  <h1>TriqRadar</h1>
+  <p>
+    <strong>Road Safety &amp; Radar Intelligence Platform for Morocco</strong><br />
+    Inspect routes before driving with real OSRM geometry, 200-meter Haversine corridor scanning, Darija/French AI reporting, a Telegram community bot, and live voice Co-Pilot alerts.
+  </p>
+  <p>
+    <a href="https://triq-radar.vercel.app"><strong>Live Web App</strong></a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://t.me/triqradar_ma_bot"><strong>Telegram Bot (@triqradar_ma_bot)</strong></a>
+  </p>
+</div>
 
 ---
 
 ## Key Features
 
+- **Map-First Spatial UI (`100dvh`):** Full-bleed Leaflet map canvas in a restrained obsidian/graphite surface system with Lucide vector telemetry (`strokeWidth={1.75}`), `tabular-nums` counters, zero UI emojis, bilingual **Français / دارجة** RTL support, a collapsible floating command panel on desktop (`Itinéraire` / `Direct` / `Signaler`), and a touch-draggable bottom sheet on mobile.
 - **Route X-Ray (`200m` Spatial Buffer):** Computes real driving paths via OSRM (`/api/route`) and scans every fixed speed camera, active live report, and historical hotspot within a 200-meter corridor along the polyline (`src/lib/geo.ts`), ordered by kilometer marker (`KM X.X`) with a `0–100` vigilance score (`CLEAR`, `CAUTION`, `HIGH ALERT`).
 - **Darija & French AI Parser (`gemini-3.5-flash-lite` + Deterministic Fallback):** Parses natural Moroccan Darija, Arabic script, and French (e.g., `"kayn radar f dakhla d selouane"` or `"mabin tazaghine w hoceima"`) via `/api/parse-report` with Web Speech API voice input, OSRM corridor midpoint estimation, and low-confidence protection against unrecognizable queries.
 - **Telegram Community Bot (`/api/telegram/webhook`):** Supports live alert submission (via Darija/French text or native Telegram Location pins with Inline Keyboard type selection) as well as **non-mutating `/check` road queries** (e.g. `/check tazaghine hoceima`, `"wach kayn chi radar f selouane?"`, `"واش كاين شي براج ف الدخلة د سلوان؟"`).
@@ -21,9 +29,9 @@ A dark-mode, full-stack road safety and radar intelligence platform tailored for
 
 TriqRadar separates data sources clearly so drivers know what is verified live vs. indicative:
 
-1. **Live Community Reports (`45 min` TTL):** Submitted directly by web users or via `@triqradar_ma_bot` (`via Telegram` badge). Confirmed by drivers (`+15 min`) or auto-expired after `goneVotes >= 3` or TTL expiration. `Live Only` mode strictly excludes seeded demo items.
-2. **Fixed Speed Cameras (`Repères indicatifs (OSM / Communauté)`):** Fetched from OpenStreetMap Overpass (`node["highway"="speed_camera"]` across Morocco with 24h caching) and merged with 66 indicative highway/national road reference points (`src/data/moroccoFixedRadars.ts`) when Overpass is rate-limited or unavailable.
-3. **Historical Ambush Zones (`Estimation communautaire`):** Static community-estimated hotspot corridors (`src/data/moroccoAmbushZones.ts`) with time-of-day probability windows (`Morning`, `Afternoon`, `Night`), explicitly badged as community estimates rather than official telemetry.
+1. **Live Community Reports (`45 min` TTL):** Submitted directly by web users or via `@triqradar_ma_bot` (`via Telegram` tag). Confirmed by drivers (`+15 min`) or auto-expired after `goneVotes >= 3` or TTL expiration. `Direct` (Live Only) mode strictly excludes seeded demo items.
+2. **Fixed Speed Cameras (`Repères indicatifs (OSM / Communauté)`):** Fetched from OpenStreetMap Overpass (`node["highway"="speed_camera"]` across Morocco with 24h caching) and merged with curated indicative highway/national road reference points (`src/data/moroccoFixedRadars.ts`) when Overpass is rate-limited or unavailable.
+3. **Historical Ambush Zones (`Estimation communautaire`):** Static community-estimated hotspot corridors (`src/data/moroccoAmbushZones.ts`) with time-of-day probability windows (`Morning`, `Afternoon`, `Night`), explicitly labeled as community estimates rather than official telemetry.
 
 ---
 
@@ -36,28 +44,39 @@ TriqRadar separates data sources clearly so drivers know what is verified live v
 - **Testing:** Vitest (`tests/geo.test.ts`, `tests/darijaParser.test.ts`, `tests/copilot.test.ts`, `tests/telegram.test.ts`)
 
 ```text
+public/
+└── logo.svg                              # Standalone monochrome + signal-red vector brand mark
 src/
 ├── app/
 │   ├── api/
-│   │   ├── geocode/route.ts          # Nominatim + Morocco local place lookup
-│   │   ├── route/route.ts            # OSRM routing proxy + alternatives
-│   │   ├── radars/fixed/route.ts     # Overpass speed_camera + 24h cache + fallback
-│   │   ├── reports/route.ts          # Active reports CRUD + Demo/Live mode
-│   │   ├── reports/[id]/vote/route.ts# Confirm (+15m) / Gone (3x auto-expire)
-│   │   ├── parse-report/route.ts     # Gemini 3.5 Flash Lite + Darija parser
+│   │   ├── geocode/route.ts              # Nominatim + Morocco local place lookup
+│   │   ├── route/route.ts                # OSRM routing proxy + alternatives
+│   │   ├── radars/fixed/route.ts         # Overpass speed_camera + 24h cache + fallback
+│   │   ├── reports/route.ts              # Active reports CRUD + Demo/Live mode
+│   │   ├── reports/[id]/vote/route.ts    # Confirm (+15m) / Gone (3x auto-expire)
+│   │   ├── parse-report/route.ts         # Gemini 3.5 Flash Lite + Darija parser
 │   │   └── telegram/
-│   │       ├── webhook/route.ts      # Telegram updates, /check queries, location pins
-│   │       └── setup/route.ts        # Protected webhook registration helper
+│   │       ├── webhook/route.ts          # Telegram updates, /check queries, location pins
+│   │       └── setup/route.ts            # Protected webhook registration helper
 │   └── page.tsx
-├── components/                       # TacticalMap, RouteXRayPanel, CoPilotHud, TopCommandBar
-├── data/                             # Curated places, fixed radars, ambush estimates, demo seeds
-├── hooks/useCoPilot.ts               # GPS watchPosition, Wake Lock, route simulator
+├── components/
+│   ├── TriqRadarApp.tsx                  # Full-bleed 100dvh orchestrator & sync shell
+│   ├── TacticalMap.tsx                   # Custom Leaflet markers, routes, and structured popups
+│   ├── RouteXRayPanel.tsx                # Collapsible desktop sidebar & mobile bottom sheet
+│   ├── FloatingMapControls.tsx           # Map-edge layers popover, Co-Pilot toggle, language & zoom
+│   ├── DarijaQuickReportBox.tsx          # Darija/French AI quick report & voice input
+│   ├── LiveAlertsList.tsx                # Active reports feed with countdowns & community voting
+│   ├── CoPilotHud.tsx                    # Driving speedometer, limit sign & proximity banner
+│   ├── ReportComposerModal.tsx           # Map tap / GPS report submission dialog
+│   └── InfoModal.tsx                     # Data sources & legal safety notice modal
+├── data/                                 # Curated places, fixed radars, ambush estimates, demo seeds
+├── hooks/useCoPilot.ts                   # GPS watchPosition, Wake Lock, route simulator
 └── lib/
-    ├── geo.ts                        # Haversine + 200m polyline buffer + risk scoring
-    ├── copilot.ts & copilotAudio.ts  # Bearing cone alerts & Web Audio/Speech synthesis
-    ├── darijaParser.ts               # Deterministic Darija/Arabic/French NLP + corridor check
-    ├── telegram.ts                   # Bot command, /check query & callback handlers
-    └── repositories/                 # ReportsRepository (Supabase + Resilient JSON/tmp)
+    ├── geo.ts                            # Haversine + 200m polyline buffer + risk scoring
+    ├── copilot.ts & copilotAudio.ts      # Bearing cone alerts & Web Audio/Speech synthesis
+    ├── darijaParser.ts                   # Deterministic Darija/Arabic/French NLP + corridor check
+    ├── telegram.ts                       # Bot command, /check query & callback handlers
+    └── repositories/                     # ReportsRepository (Supabase + Resilient JSON/tmp)
 ```
 
 ---
@@ -107,4 +126,5 @@ npm run build
 ---
 
 ## Disclaimer
+
 TriqRadar is a community road-safety and speed-limit awareness tool intended to promote cautious driving and respect for Morocco's Code de la Route.
