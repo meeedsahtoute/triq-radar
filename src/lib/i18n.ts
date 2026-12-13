@@ -98,26 +98,37 @@ export interface Translations {
   copilotGpsUnsupported: string;
   copilotGpsWaiting: string;
   copilotSimulatingLabel: string;
+  tabXray: string;
+  tabLive: string;
+  tabReport: string;
+  panelCollapse: string;
+  panelExpand: string;
+  pickOnMapBtn: string;
+  liveAlertsEmptyTitle: string;
+  liveAlertsEmptyHint: string;
+  quickReportSectionTitle: string;
+  mapDropSectionTitle: string;
+  viaTelegramTag: string;
 }
 
 export const I18N: Record<Language, Translations> = {
   fr: {
     appName: "TriqRadar",
-    tagline: "Veille Routière & Intelligence Radar • Maroc",
-    originPlaceholder: "Point de départ (ex: Nador, Casablanca...)",
-    destinationPlaceholder: "Destination (ex: Oujda, Rabat...)",
+    tagline: "Veille routière · Maroc",
+    originPlaceholder: "Point de départ (ex: Nador, Casablanca)",
+    destinationPlaceholder: "Destination (ex: Oujda, Al Hoceima)",
     swapRoute: "Inverser départ / arrivée",
-    scanRoute: "Scanner la route (X-Ray)",
-    scanning: "Analyse spatiale en cours...",
+    scanRoute: "Analyser l'itinéraire",
+    scanning: "Analyse spatiale...",
     presetsLabel: "Axes rapides",
     routeOptions: "Itinéraires disponibles",
-    primaryRoute: "Route principale",
+    primaryRoute: "Principal",
     altRoute: "Alternative",
-    riskScoreLabel: "Score de Vigilance",
+    riskScoreLabel: "Indice de vigilance",
     riskBadges: {
-      clear: "CLEAR • VOIE LIBRE",
-      caution: "CAUTION — ZONES HABITUELLES",
-      high_alert: "HIGH ALERT — SIGNALEMENTS ACTIFS",
+      clear: "CLEAR · VOIE DÉGAGÉE",
+      caution: "ATTENTION · ZONES HABITUELLES",
+      high_alert: "ALERTE · SIGNALEMENTS ACTIFS",
     },
     riskDescriptions: {
       clear: "Peu de points de contrôle détectés dans le corridor de 200m.",
@@ -170,17 +181,17 @@ export const I18N: Record<Language, Translations> = {
     layerFixed: "Radars Fixes",
     layerLive: "Direct",
     layerAmbush: "Zones Habituelles",
-    ambushTitle: "الكماين المعتادة • Zones fréquentes",
+    ambushTitle: "Zones habituelles",
     timeFilters: {
-      all: "Toute la journée",
-      morning: "Matin 07h–12h",
-      afternoon: "Après-midi 12h–18h",
-      night: "Nuit 18h–02h",
+      all: "24h",
+      morning: "07h–12h",
+      afternoon: "12h–18h",
+      night: "18h–02h",
     },
-    probabilityLabel: "probabilité entre",
+    probabilityLabel: "probabilité",
     peakWindowLabel: "Pic habituel",
-    demoModeLabel: "Mode Démo",
-    liveOnlyLabel: "Live Uniquement",
+    demoModeLabel: "Démo",
+    liveOnlyLabel: "Direct",
     resetDemoBtn: "Réinitialiser démo",
     basemapDark: "Tactique",
     basemapSatellite: "Satellite",
@@ -226,24 +237,36 @@ export const I18N: Record<Language, Translations> = {
     copilotGpsUnsupported: "GPS non supporté par ce navigateur.",
     copilotGpsWaiting: "Acquisition du signal GPS...",
     copilotSimulatingLabel: "Simulation itinéraire",
+    tabXray: "Itinéraire",
+    tabLive: "Direct",
+    tabReport: "Signaler",
+    panelCollapse: "Réduire le panneau",
+    panelExpand: "Ouvrir le panneau",
+    pickOnMapBtn: "Choisir sur la carte",
+    liveAlertsEmptyTitle: "Aucun signalement actif",
+    liveAlertsEmptyHint:
+      "Les alertes signalées sur le web ou Telegram expirent automatiquement après 45 minutes.",
+    quickReportSectionTitle: "Signalement rapide (Darija / Français)",
+    mapDropSectionTitle: "Placer un repère précis",
+    viaTelegramTag: "via Telegram",
   },
   dar: {
     appName: "TriqRadar",
-    tagline: "مراقبة الطريق والرادارات • المغرب",
-    originPlaceholder: "نقطة الانطلاق (مثلا: الناظور، كازا...)",
-    destinationPlaceholder: "الوجهة (مثلا: وجدة، الرباط...)",
+    tagline: "مراقبة الطريق · المغرب",
+    originPlaceholder: "نقطة الانطلاق (مثلا: الناظور، كازا)",
+    destinationPlaceholder: "الوجهة (مثلا: وجدة، الحسيمة)",
     swapRoute: "بدّل الانطلاق والوجهة",
-    scanRoute: "سكاني الطريق (X-Ray)",
+    scanRoute: "تحليل المسار",
     scanning: "جاري فحص الطريق...",
     presetsLabel: "طرق سريعة",
     routeOptions: "المسارات المتوفرة",
-    primaryRoute: "الطريق الرئيسي",
-    altRoute: "طريق بديل",
+    primaryRoute: "الرئيسي",
+    altRoute: "بديل",
     riskScoreLabel: "مؤشر اليقظة",
     riskBadges: {
-      clear: "CLEAR • الطريق مسرحة",
-      caution: "CAUTION — مناطق معروفة بالكماين",
-      high_alert: "HIGH ALERT — تنبيهات حية ف الطريق",
+      clear: "طريق مسرحة",
+      caution: "مناطق معتادة",
+      high_alert: "تنبيهات حية",
     },
     riskDescriptions: {
       clear: "ما كاينش تنبيهات خطيرة ف هاد المسار ف حدود 200 متر.",
@@ -297,15 +320,15 @@ export const I18N: Record<Language, Translations> = {
     layerAmbush: "الكماين المعتادة",
     ambushTitle: "الكماين المعتادة",
     timeFilters: {
-      all: "النهار كامل",
-      morning: "الصباح 07h–12h",
-      afternoon: "العشية 12h–18h",
-      night: "الليل 18h–02h",
+      all: "24h",
+      morning: "07h–12h",
+      afternoon: "12h–18h",
+      night: "18h–02h",
     },
-    probabilityLabel: "احتمال بين",
+    probabilityLabel: "احتمال",
     peakWindowLabel: "الوقت المعتاد",
-    demoModeLabel: "وضع تجريبي",
-    liveOnlyLabel: "البلاغات الحية فقط",
+    demoModeLabel: "تجريبي",
+    liveOnlyLabel: "مباشر",
     resetDemoBtn: "إعادة أمثلة التجربة",
     basemapDark: "تكتيكي",
     basemapSatellite: "قمر صناعي",
@@ -351,5 +374,17 @@ export const I18N: Record<Language, Translations> = {
     copilotGpsUnsupported: "المتصفح ما كيدعمش GPS.",
     copilotGpsWaiting: "جاري تحديد موقع GPS...",
     copilotSimulatingLabel: "محاكاة الطريق",
+    tabXray: "المسار",
+    tabLive: "مباشر",
+    tabReport: "تبليغ",
+    panelCollapse: "طوي القائمة",
+    panelExpand: "فتح القائمة",
+    pickOnMapBtn: "ختار ف الخريطة",
+    liveAlertsEmptyTitle: "ما كاين حتى بلاغ حي دابا",
+    liveAlertsEmptyHint:
+      "البلاغات المنشورة ف الموقع أو عبر تيليغرام كتسالي تلقائيا من بعد 45 دقيقة.",
+    quickReportSectionTitle: "تبليغ سريع (دارجة / فرنسية)",
+    mapDropSectionTitle: "تحديد نقطة مباشرة",
+    viaTelegramTag: "via Telegram",
   },
 };

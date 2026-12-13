@@ -1,48 +1,65 @@
 @import "tailwindcss";
 
 :root {
-  --background: #090b10;
-  --foreground: #f1f5f9;
+  --surface-canvas: #09090b;
+  --surface-panel: rgba(15, 16, 19, 0.92);
+  --surface-elevated: rgba(24, 25, 29, 0.96);
+  --surface-input: rgba(10, 11, 13, 0.85);
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-route: #3b82f6;
+  --signal-danger: #ef4444;
+  --signal-warning: #d97706;
+  --signal-clear: #22c55e;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-space-grotesk), var(--font-cairo), system-ui, sans-serif;
+  --color-background: var(--surface-canvas);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-inter), var(--font-cairo), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 html,
 body {
-  background: #090b10;
-  color: #f1f5f9;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
   height: 100%;
   overflow: hidden;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Custom sleek scrollbars for HUD panels */
-.tactical-scroll::-webkit-scrollbar {
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Disciplined custom scrollbars */
+.triq-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
-.tactical-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.02);
+.triq-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.tactical-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+.triq-scroll::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.22);
   border-radius: 9999px;
 }
 
-.tactical-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+.triq-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.4);
 }
 
-/* Leaflet Dark Tactical Overrides */
+/* Leaflet Minimalist Overrides */
 .leaflet-container {
-  background: #090b10 !important;
-  font-family: var(--font-space-grotesk), var(--font-cairo), system-ui, sans-serif !important;
+  background: var(--surface-canvas) !important;
+  font-family: var(--font-inter), var(--font-cairo), system-ui, sans-serif !important;
 }
 
 .triq-dark-basemap .leaflet-tile-pane {
@@ -54,13 +71,13 @@ body {
 }
 
 .triq-popup .leaflet-popup-content-wrapper {
-  background: rgba(12, 16, 26, 0.94) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #f1f5f9 !important;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px !important;
-  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.72), 0 0 24px rgba(34, 211, 238, 0.08) !important;
+  background: rgba(15, 16, 19, 0.96) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55) !important;
   padding: 0 !important;
 }
 
@@ -70,68 +87,47 @@ body {
 }
 
 .triq-popup .leaflet-popup-tip {
-  background: rgba(12, 16, 26, 0.94) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 16, 19, 0.96) !important;
+  border: 1px solid var(--border-strong);
 }
 
 .triq-popup .leaflet-popup-close-button {
-  color: #94a3b8 !important;
+  color: var(--text-secondary) !important;
   top: 8px !important;
   right: 8px !important;
   width: 24px !important;
   height: 24px !important;
   border-radius: 6px;
+  transition: background-color 150ms var(--ease-out-expo), color 150ms var(--ease-out-expo);
 }
 
 .triq-popup .leaflet-popup-close-button:hover {
-  color: #f8fafc !important;
+  color: var(--text-primary) !important;
   background: rgba(255, 255, 255, 0.08);
 }
 
 .leaflet-control-attribution {
-  background: rgba(9, 11, 16, 0.75) !important;
-  color: #64748b !important;
+  background: rgba(9, 9, 11, 0.72) !important;
+  color: var(--text-muted) !important;
   font-size: 10px !important;
-  border-top-left-radius: 8px;
+  border-top-left-radius: 6px;
   padding: 2px 6px !important;
 }
 
 .leaflet-control-attribution a {
-  color: #94a3b8 !important;
+  color: var(--text-secondary) !important;
 }
 
-/* Marker Pulse Animations */
-@keyframes triqPulseRing {
-  0% {
-    transform: scale(0.75);
-    opacity: 0.85;
-  }
-  70% {
-    transform: scale(2.15);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(2.15);
-    opacity: 0;
-  }
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 400 !important;
 }
 
-.triq-pulse-ring {
-  animation: triqPulseRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-@keyframes triqAmbushGlow {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.08);
-  }
-}
-
-.triq-ambush-pulse {
-  animation: triqAmbushGlow 3.2s ease-in-out infinite;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

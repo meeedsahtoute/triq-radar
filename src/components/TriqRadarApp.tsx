@@ -2,16 +2,6 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Crosshair,
-  Layers,
-  LocateFixed,
-  Minus,
-  Navigation,
-  Plus,
-  Radar,
-  X,
-} from "lucide-react";
 import { MOROCCO_AMBUSH_ZONES } from "@/data/moroccoAmbushZones";
 import { MOROCCO_FIXED_RADARS } from "@/data/moroccoFixedRadars";
 import { ROUTE_PRESETS } from "@/data/moroccoPlaces";
@@ -35,19 +25,20 @@ import type {
   TimeOfDayFilter,
 } from "@/types/triq";
 import { CoPilotHud } from "./CoPilotHud";
+import { type DarijaPreviewState } from "./DarijaQuickReportBox";
+import { FloatingMapControls } from "./FloatingMapControls";
 import { InfoModal } from "./InfoModal";
 import { ReportComposerModal } from "./ReportComposerModal";
-import { RouteXRayPanel } from "./RouteXRayPanel";
+import { type PanelTab, RouteXRayPanel } from "./RouteXRayPanel";
 import type { MapFocusCommand, MapViewportCommand } from "./TacticalMap";
-import { type DarijaPreviewState, TopCommandBar } from "./TopCommandBar";
 
 const DynamicTacticalMap = dynamic(
   () => import("./TacticalMap").then((mod) => mod.TacticalMap),
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#090B10] text-xs font-mono text-slate-400">
-        Initialisation de la carte tactique TriqRadar...
+      <div className="flex h-full w-full items-center justify-center bg-[#09090B] text-xs text-zinc-500">
+        TriqRadar...
       </div>
     ),
   },
@@ -103,6 +94,8 @@ export function TriqRadarApp() {
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [activeTab, setActiveTab] = useState<PanelTab>("xray");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
 
@@ -422,7 +415,23 @@ export function TriqRadarApp() {
     if (targetKind) {
       setFocusCommand({ target: targetKind, nonce: Date.now() });
     }
-    if (window.innerWidth < 1024) {
+    if (window.innerWidth < 768) {
+      setMobileExpanded(false);
+    }
+  }
+
+  function handleSelectLiveReport(report: LiveReport) {
+    setShowLive(true);
+    setFocusCommand({
+      target: {
+        kind: "live",
+        id: report.id,
+        lat: report.lat,
+        lng: report.lng,
+      },
+      nonce: Date.now(),
+    });
+    if (window.innerWidth < 768) {
       setMobileExpanded(false);
     }
   }
@@ -582,14 +591,16 @@ export function TriqRadarApp() {
   }
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#090B10]">
-      {/* Full-bleed Tactical Map */}
+    <main
+      dir={language === "dar" ? "rtl" : "ltr"}
+      className="relative h-[100dvh] w-screen overflow-hidden bg-[#09090B]"
+    >
+      {/* Full-bleed Map Canvas */}
       <DynamicTacticalMap
         basemap={basemap}
         routes={routes}
         selectedRouteIndex={selectedRouteIndex}
         onSelectRouteIndex={setSelectedRouteIndex}
-        riskLevel={xrayResult?.riskLevel ?? "clear"}
         originPlace={originPlace}
         destinationPlace={destinationPlace}
         fixedRadars={fixedRadars}
@@ -619,8 +630,8 @@ export function TriqRadarApp() {
         language={language}
       />
 
-      {/* Top Command Bar */}
-      <TopCommandBar
+      {/* Minimal Floating Utility Pills & Map-Edge Controls */}
+      <FloatingMapControls
         t={t}
         language={language}
         onToggleLanguage={() =>
@@ -634,19 +645,27 @@ export function TriqRadarApp() {
         onToggleAmbush={() => setShowAmbush((v) => !v)}
         timeFilter={timeFilter}
         onChangeTimeFilter={setTimeFilter}
-        dataMode={dataMode}
-        onToggleDataMode={() =>
-          setDataMode((prev) => (prev === "demo" ? "live" : "demo"))
-        }
-        onResetDemo={handleResetDemo}
-        onOpenInfo={() => setInfoOpen(true)}
-        onParseDarija={handleParseDarija}
-        parsingDarija={parsingDarija}
-        darijaPreview={darijaPreview}
-        onConfirmDarijaPreview={handleConfirmDarijaPreview}
-        onDismissDarijaPreview={() => setDarijaPreview(null)}
         coPilotActive={coPilot.isActive}
         onToggleCoPilot={handleToggleCoPilot}
+        basemap={basemap}
+        onChangeBasemap={setBasemap}
+        onZoomIn={() =>
+          setViewportCommand({ type: "zoom_in", nonce: Date.now() })
+        }
+        onZoomOut={() =>
+          setViewportCommand({ type: "zoom_out", nonce: Date.now() })
+        }
+        onLocateMe={() => handleLocateGps(false)}
+        originPlace={originPlace}
+        destinationPlace={destinationPlace}
+        mobileExpanded={mobileExpanded}
+        onOpenMobileRouteSearch={() => {
+          setActiveTab("xray");
+          setMobileExpanded(true);
+        }}
+        isPickingLocation={isPickingLocation}
+        onCancelPickLocation={() => setIsPickingLocation(false)}
+        onUseGpsForReport={() => handleLocateGps(true)}
       />
 
       {/* Co-Pilot Driving HUD */}
@@ -654,10 +673,15 @@ export function TriqRadarApp() {
         isActive={coPilot.isActive}
         mode={coPilot.mode}
         audioMode={coPilot.audioMode}
+        onChangeAudioMode={coPilot.setAudioMode}
         simSpeedMultiplier={coPilot.simSpeedMultiplier}
+        onChangeSimSpeedMultiplier={coPilot.setSimSpeedMultiplier}
         simPaused={coPilot.simPaused}
+        onToggleSimPaused={coPilot.toggleSimPaused}
         autoFollow={coPilot.autoFollow}
+        onToggleAutoFollow={() => coPilot.setAutoFollow((v) => !v)}
         includeAmbush={coPilot.includeAmbush}
+        onToggleIncludeAmbush={() => coPilot.setIncludeAmbush((v) => !v)}
         driverSpeedKmh={coPilot.driverSpeedKmh}
         closestHazard={coPilot.closestHazard}
         activeBannerAlert={coPilot.activeBannerAlert}
@@ -666,21 +690,22 @@ export function TriqRadarApp() {
         simProgressPct={coPilot.simProgressPct}
         hasActiveRoute={coPilot.hasActiveRoute}
         onStop={coPilot.stopCoPilot}
-        onSwitchMode={coPilot.switchDriveMode}
-        onChangeAudioMode={coPilot.setAudioMode}
-        onChangeSimSpeed={coPilot.setSimSpeedMultiplier}
-        onToggleSimPaused={coPilot.toggleSimPaused}
-        onToggleAutoFollow={() => coPilot.setAutoFollow((v) => !v)}
-        onToggleIncludeAmbush={() => coPilot.setIncludeAmbush((v) => !v)}
+        onSwitchDriveMode={coPilot.switchDriveMode}
         onTestAudio={coPilot.testAudio}
         t={t}
         language={language}
       />
 
-      {/* Left Floating Route X-Ray Sidebar (Desktop) / Collapsible Sheet (Mobile) */}
+      {/* Unified Floating Left Panel (Desktop) & Draggable Bottom Sheet (Mobile) */}
       <RouteXRayPanel
         t={t}
         language={language}
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        desktopCollapsed={desktopCollapsed}
+        onToggleDesktopCollapsed={() => setDesktopCollapsed((v) => !v)}
+        mobileExpanded={mobileExpanded}
+        onSetMobileExpanded={setMobileExpanded}
         originInput={originInput}
         destinationInput={destinationInput}
         originPlace={originPlace}
@@ -726,130 +751,37 @@ export function TriqRadarApp() {
         selectedHazardId={selectedHazardId}
         onFocusHazard={handleFocusHazard}
         nowMs={nowMs}
-        mobileExpanded={mobileExpanded}
-        onToggleMobileExpanded={() => setMobileExpanded((v) => !v)}
+        liveReports={activeLiveReports}
+        onSelectLiveReport={handleSelectLiveReport}
+        onVoteReport={handleVoteReport}
+        onParseDarija={handleParseDarija}
+        parsingDarija={parsingDarija}
+        darijaPreview={darijaPreview}
+        onConfirmDarijaPreview={handleConfirmDarijaPreview}
+        onDismissDarijaPreview={() => setDarijaPreview(null)}
+        isPickingLocation={isPickingLocation}
+        onStartPickLocation={() => {
+          setIsPickingLocation(true);
+          if (window.innerWidth < 768) {
+            setMobileExpanded(false);
+          }
+        }}
+        onCancelPickLocation={() => setIsPickingLocation(false)}
+        onUseGpsForReport={() => handleLocateGps(true)}
+        dataMode={dataMode}
+        onToggleDataMode={() =>
+          setDataMode((prev) => (prev === "demo" ? "live" : "demo"))
+        }
+        onResetDemo={handleResetDemo}
+        onOpenInfo={() => setInfoOpen(true)}
       />
-
-      {/* Tap-to-Report Banner */}
-      {isPickingLocation && (
-        <div className="fixed left-1/2 top-24 lg:top-20 z-[920] -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-red-400/50 bg-[#180E14]/95 px-4 py-2.5 text-xs text-white shadow-2xl backdrop-blur-xl">
-          <Crosshair className="h-4 w-4 text-red-400 animate-pulse" />
-          <span>{t.tapMapBanner}</span>
-          <button
-            type="button"
-            onClick={() => handleLocateGps(true)}
-            className="rounded-lg bg-cyan-500/25 border border-cyan-400/40 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/35"
-          >
-            {t.useMyGpsBtn}
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPickingLocation(false)}
-            className="rounded-lg border border-white/15 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="fixed bottom-36 lg:bottom-6 left-1/2 z-[950] -translate-x-1/2 rounded-xl border border-cyan-400/35 bg-[#0D1320]/95 px-4 py-2 text-xs font-medium text-cyan-100 shadow-2xl backdrop-blur-xl">
+        <div className="pointer-events-none fixed bottom-[154px] left-1/2 z-[950] -translate-x-1/2 rounded-xl border border-white/12 bg-zinc-900/95 px-3.5 py-2 text-[12px] font-medium text-zinc-100 shadow-2xl backdrop-blur-xl md:bottom-5">
           {toastMessage}
         </div>
       )}
-
-      {/* Bottom-Right Map Controls & Floating Report Alert CTA */}
-      <div className="pointer-events-auto fixed bottom-[136px] right-3 z-[860] lg:bottom-5 lg:right-5 flex flex-col items-end gap-2.5">
-        {/* Basemap Switcher */}
-        <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0B0E16]/85 p-1 backdrop-blur-xl shadow-xl">
-          <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-400" />
-          {(["dark", "satellite", "light"] as BasemapStyle[]).map((style) => (
-            <button
-              key={style}
-              type="button"
-              onClick={() => setBasemap(style)}
-              className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                basemap === style
-                  ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/40"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {style === "dark"
-                ? t.basemapDark
-                : style === "satellite"
-                  ? t.basemapSatellite
-                  : t.basemapLight}
-            </button>
-          ))}
-        </div>
-
-        {/* Zoom + Locate Controls */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0B0E16]/85 backdrop-blur-xl shadow-xl">
-          <button
-            type="button"
-            onClick={() =>
-              setViewportCommand({ type: "zoom_in", nonce: Date.now() })
-            }
-            aria-label="Zoom in"
-            className="border-b border-white/10 p-2 text-slate-300 hover:bg-white/10 hover:text-white transition"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setViewportCommand({ type: "zoom_out", nonce: Date.now() })
-            }
-            aria-label="Zoom out"
-            className="border-b border-white/10 p-2 text-slate-300 hover:bg-white/10 hover:text-white transition"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLocateGps(false)}
-            title={t.locateMe}
-            aria-label={t.locateMe}
-            className="p-2 text-cyan-300 hover:bg-white/10 hover:text-cyan-200 transition"
-          >
-            <LocateFixed className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Floating Co-Pilot Quick Toggle */}
-        <button
-          type="button"
-          onClick={handleToggleCoPilot}
-          className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-xl backdrop-blur-xl transition ${
-            coPilot.isActive
-              ? "border-cyan-400 bg-cyan-500/25 text-white shadow-cyan-500/25"
-              : "border-cyan-400/40 bg-[#0B0E16]/90 text-cyan-200 hover:bg-cyan-500/15"
-          }`}
-        >
-          <Navigation className="h-3.5 w-3.5 text-cyan-300" />
-          <span>{t.copilotButton}</span>
-        </button>
-
-        {/* Floating Report Alert CTA */}
-        <button
-          type="button"
-          onClick={() => setIsPickingLocation((prev) => !prev)}
-          className={`flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold shadow-2xl transition ${
-            isPickingLocation
-              ? "border-white/30 bg-slate-800 text-white"
-              : "border-red-400/60 bg-gradient-to-r from-red-600 to-rose-500 text-white shadow-red-600/35 hover:brightness-110"
-          }`}
-        >
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-            <Radar className="relative h-2.5 w-2.5 text-white" />
-          </span>
-          <span>
-            {isPickingLocation ? t.cancelBtn : t.reportAlertBtn}
-          </span>
-        </button>
-      </div>
 
       {/* Report Composer Modal */}
       <ReportComposerModal
@@ -858,6 +790,7 @@ export function TriqRadarApp() {
         onClose={() => setComposerCoords(null)}
         onSubmit={handleSubmitReport}
         t={t}
+        language={language}
       />
 
       {/* Info & Legal Disclaimer Modal */}

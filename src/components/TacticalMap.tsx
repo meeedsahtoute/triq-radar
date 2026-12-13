@@ -25,7 +25,6 @@ import type {
   Language,
   LatLng,
   LiveReport,
-  RiskLevel,
   RouteOption,
   TimeOfDayFilter,
 } from "@/types/triq";
@@ -53,7 +52,6 @@ interface TacticalMapProps {
   routes: RouteOption[];
   selectedRouteIndex: number;
   onSelectRouteIndex: (idx: number) => void;
-  riskLevel: RiskLevel;
   originPlace: GeocodedPlace | null;
   destinationPlace: GeocodedPlace | null;
   fixedRadars: FixedRadar[];
@@ -101,108 +99,117 @@ const TILE_CONFIGS: Record<
   },
 };
 
+const CAMERA_GLYPH = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`;
+
+const LIVE_ICON_META: Record<
+  LiveReport["type"],
+  { bg: string; glyph: string }
+> = {
+  mobile_radar: {
+    bg: "#ef4444",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>`,
+  },
+  checkpoint: {
+    bg: "#d97706",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>`,
+  },
+  traffic: {
+    bg: "#ea580c",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>`,
+  },
+  hazard: {
+    bg: "#ca8a04",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+  },
+};
+
 function createFixedRadarIcon(speedLimit?: number): L.DivIcon {
-  const badge = speedLimit
-    ? `<span style="position:absolute;top:-7px;right:-8px;background:#0f172a;border:1px solid #6366f1;color:#e0e7ff;font-size:9px;font-weight:700;padding:0 4px;border-radius:999px;font-family:monospace;">${speedLimit}</span>`
-    : "";
+  if (typeof speedLimit === "number") {
+    return L.divIcon({
+      className: "",
+      iconSize: [44, 22],
+      iconAnchor: [22, 11],
+      html: `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:9999px;background:#18181b;border:1px solid rgba(255,255,255,0.22);color:#e4e4e7;box-shadow:0 2px 6px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
+        <span style="color:#a1a1aa;display:flex;align-items:center;">${CAMERA_GLYPH}</span>
+        <span style="font-size:10px;font-weight:700;line-height:1;color:#f4f4f5;">${speedLimit}</span>
+      </div>`,
+    });
+  }
+
   return L.divIcon({
     className: "",
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    html: `<div style="position:relative;width:24px;height:24px;border-radius:8px;background:rgba(30,27,75,0.92);border:1.5px solid #818cf8;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(99,102,241,0.45);">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c7d2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-      ${badge}
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid rgba(255,255,255,0.22);color:#d4d4d8;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
+      ${CAMERA_GLYPH}
     </div>`,
   });
 }
 
 function createLiveReportIcon(report: LiveReport): L.DivIcon {
-  const styles: Record<
-    LiveReport["type"],
-    { bg: string; border: string; pulse: string; svg: string }
-  > = {
-    mobile_radar: {
-      bg: "rgba(127,29,29,0.95)",
-      border: "#ef4444",
-      pulse: "rgba(239,68,68,0.55)",
-      svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fecaca" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>`,
-    },
-    checkpoint: {
-      bg: "rgba(30,58,138,0.95)",
-      border: "#f59e0b",
-      pulse: "rgba(245,158,11,0.5)",
-      svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fde68a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>`,
-    },
-    traffic: {
-      bg: "rgba(124,45,18,0.95)",
-      border: "#f97316",
-      pulse: "rgba(249,115,22,0.45)",
-      svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fed7aa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>`,
-    },
-    hazard: {
-      bg: "rgba(113,63,18,0.95)",
-      border: "#eab308",
-      pulse: "rgba(234,179,8,0.45)",
-      svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
-    },
-  };
-
-  const s = styles[report.type];
-  const speedBadge = report.speedLimit
-    ? `<span style="position:absolute;top:-7px;right:-8px;background:#090b10;border:1px solid ${s.border};color:#fff;font-size:9px;font-weight:700;padding:0 4px;border-radius:999px;font-family:monospace;">${report.speedLimit}</span>`
-    : "";
-
+  const { bg, glyph } = LIVE_ICON_META[report.type];
   return L.divIcon({
     className: "",
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-    html: `<div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;">
-      <span class="triq-pulse-ring" style="position:absolute;inset:2px;border-radius:9999px;border:2px solid ${s.pulse};"></span>
-      <div style="position:relative;width:28px;height:28px;border-radius:9999px;background:${s.bg};border:2px solid ${s.border};display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px ${s.pulse};">
-        ${s.svg}
-      </div>
-      ${speedBadge}
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    html: `<div style="width:28px;height:28px;border-radius:8px;background:${bg};border:1.5px solid #09090b;color:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.65);">
+      ${glyph}
     </div>`,
   });
 }
 
 function createAmbushIcon(probability: number): L.DivIcon {
-  const hot = probability >= 75;
-  const color = hot ? "#f59e0b" : "#fb923c";
-  const glow = hot ? "rgba(245,158,11,0.5)" : "rgba(251,146,60,0.4)";
-
   return L.divIcon({
     className: "",
-    iconSize: [54, 54],
-    iconAnchor: [27, 27],
-    html: `<div class="triq-ambush-pulse" style="position:relative;width:54px;height:54px;border-radius:9999px;background:radial-gradient(circle, ${glow} 0%, rgba(245,158,11,0.12) 48%, rgba(245,158,11,0) 72%);display:flex;align-items:center;justify-content:center;">
-      <span style="background:rgba(15,23,42,0.88);border:1px solid ${color};color:#fde68a;font-family:monospace;font-size:10px;font-weight:700;padding:1px 5px;border-radius:9999px;box-shadow:0 2px 8px rgba(0,0,0,0.6);">${probability}%</span>
+    iconSize: [38, 18],
+    iconAnchor: [19, 9],
+    html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 6px;border-radius:9999px;background:rgba(24,24,27,0.92);border:1px solid rgba(217,119,6,0.45);color:#fbbf24;font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,0.5);">
+      ${probability}%
     </div>`,
   });
 }
 
-function createEndpointIcon(label: "A" | "B", color: string): L.DivIcon {
+function createEndpointIcon(label: "A" | "B"): L.DivIcon {
+  const bg = label === "A" ? "#18181b" : "#3b82f6";
+  const border = label === "A" ? "#e4e4e7" : "#ffffff";
   return L.divIcon({
     className: "",
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#090b10;border:2.5px solid ${color};color:#fff;font-family:monospace;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 0 14px ${color};">${label}</div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    html: `<div style="width:24px;height:24px;border-radius:9999px;background:${bg};border:2px solid ${border};color:#ffffff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.6);">
+      ${label}
+    </div>`,
   });
 }
 
 function createDriverIcon(headingDeg: number | null): L.DivIcon {
-  const rotation = typeof headingDeg === "number" ? Math.round(headingDeg) : 0;
+  const rotation =
+    typeof headingDeg === "number" && Number.isFinite(headingDeg)
+      ? Math.round(headingDeg)
+      : 0;
   return L.divIcon({
     className: "",
-    iconSize: [42, 42],
-    iconAnchor: [21, 21],
-    html: `<div style="position:relative;width:42px;height:42px;display:flex;align-items:center;justify-content:center;">
-      <span class="triq-pulse-ring" style="position:absolute;inset:2px;border-radius:9999px;border:2px solid rgba(34,211,238,0.65);"></span>
-      <div style="width:30px;height:30px;border-radius:9999px;background:rgba(8,145,178,0.92);border:2.5px solid #cffafe;display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(34,211,238,0.75);transform:rotate(${rotation}deg);">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
-      </div>
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    html: `<div style="width:30px;height:30px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 2px 10px rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;transform:rotate(${rotation}deg);transition:transform 160ms linear;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="#ffffff">
+        <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
+      </svg>
     </div>`,
   });
+}
+
+function LiveReportPopupGlyph({ type }: { type: LiveReport["type"] }) {
+  switch (type) {
+    case "mobile_radar":
+      return <Radar className="h-3.5 w-3.5" strokeWidth={1.75} />;
+    case "checkpoint":
+      return <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />;
+    case "traffic":
+      return <CarFront className="h-3.5 w-3.5" strokeWidth={1.75} />;
+    case "hazard":
+      return <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />;
+  }
 }
 
 export function TacticalMap({
@@ -210,7 +217,6 @@ export function TacticalMap({
   routes,
   selectedRouteIndex,
   onSelectRouteIndex,
-  riskLevel,
   originPlace,
   destinationPlace,
   fixedRadars,
@@ -265,7 +271,6 @@ export function TacticalMap({
     isPickingRef.current = isPickingLocation;
   }, [onPickMapLocation, isPickingLocation]);
 
-  // Initialize Leaflet map once on client
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -273,8 +278,9 @@ export function TacticalMap({
       center: [34.88, -3.2],
       zoom: 8,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: false,
     });
+    L.control.attribution({ prefix: false }).addTo(map);
 
     const routeGroup = L.layerGroup().addTo(map);
     const ambushGroup = L.layerGroup().addTo(map);
@@ -285,8 +291,8 @@ export function TacticalMap({
 
     const popup = L.popup({
       className: "triq-popup",
-      maxWidth: 320,
-      minWidth: 255,
+      maxWidth: 310,
+      minWidth: 250,
       autoPanPadding: L.point(24, 90),
     });
     if (popupContainer) {
@@ -325,7 +331,6 @@ export function TacticalMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update cursor class when picking report location
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -336,7 +341,6 @@ export function TacticalMap({
     }
   }, [isPickingLocation]);
 
-  // Attach / swap basemap tiles cleanly without duplicate initial load
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -350,7 +354,7 @@ export function TacticalMap({
     }).addTo(map);
   }, [basemap]);
 
-  // Render Routes (Primary glowing + Alternatives)
+  // Render Routes (Precision Blue primary + muted slate alternatives)
   const routeKey = routes.map((r) => r.id).join("|");
   useEffect(() => {
     const map = mapRef.current;
@@ -358,23 +362,18 @@ export function TacticalMap({
     if (!map || !group) return;
     group.clearLayers();
 
-    const glowColor =
-      riskLevel === "clear"
-        ? "#10b981"
-        : riskLevel === "caution"
-          ? "#f59e0b"
-          : "#ef4444";
-
     routes.forEach((route, idx) => {
       if (idx === selectedRouteIndex || route.coordinates.length < 2) return;
       const latlngs = route.coordinates.map(
         (c): [number, number] => [c.lat, c.lng],
       );
       const altLine = L.polyline(latlngs, {
-        color: "#38bdf8",
-        weight: 5,
-        opacity: 0.35,
-        dashArray: "8 6",
+        color: "#71717a",
+        weight: 4,
+        opacity: 0.65,
+        dashArray: "6 6",
+        lineCap: "round",
+        lineJoin: "round",
       });
       altLine.on("click", () => onSelectRouteIndex(idx));
       altLine.addTo(group);
@@ -385,28 +384,19 @@ export function TacticalMap({
       const latlngs = activeRoute.coordinates.map(
         (c): [number, number] => [c.lat, c.lng],
       );
-      // Outer neon casing
+      // Contrast casing
       L.polyline(latlngs, {
-        color: glowColor,
-        weight: 13,
-        opacity: 0.24,
+        color: "#09090b",
+        weight: 8,
+        opacity: 0.72,
         lineCap: "round",
         lineJoin: "round",
       }).addTo(group);
 
-      // Middle glow
+      // Clean precision blue route
       L.polyline(latlngs, {
-        color: "#06b6d4",
-        weight: 7,
-        opacity: 0.45,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(group);
-
-      // Inner luminous core
-      L.polyline(latlngs, {
-        color: "#67e8f9",
-        weight: 3.5,
+        color: "#3b82f6",
+        weight: 4.5,
         opacity: 0.96,
         lineCap: "round",
         lineJoin: "round",
@@ -415,24 +405,22 @@ export function TacticalMap({
 
     if (originPlace) {
       L.marker([originPlace.lat, originPlace.lng], {
-        icon: createEndpointIcon("A", "#10b981"),
+        icon: createEndpointIcon("A"),
       }).addTo(group);
     }
     if (destinationPlace) {
       L.marker([destinationPlace.lat, destinationPlace.lng], {
-        icon: createEndpointIcon("B", "#22d3ee"),
+        icon: createEndpointIcon("B"),
       }).addTo(group);
     }
   }, [
     routes,
     selectedRouteIndex,
-    riskLevel,
     originPlace,
     destinationPlace,
     onSelectRouteIndex,
   ]);
 
-  // Fit bounds when a new route array arrives (unless deep-linked to a specific alert)
   useEffect(() => {
     const map = mapRef.current;
     const active = routes[0];
@@ -446,17 +434,17 @@ export function TacticalMap({
     const bounds = L.latLngBounds(
       active.coordinates.map((c): [number, number] => [c.lat, c.lng]),
     );
-    const isDesktop = window.innerWidth >= 1024;
+    const isDesktop = window.innerWidth >= 768;
     map.fitBounds(bounds, {
-      paddingTopLeft: isDesktop ? [430, 96] : [28, 96],
-      paddingBottomRight: isDesktop ? [48, 48] : [28, 160],
+      paddingTopLeft: isDesktop ? [404, 32] : [20, 84],
+      paddingBottomRight: isDesktop ? [32, 32] : [20, 210],
       maxZoom: 13,
       animate: true,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
 
-  // Render Ambush Zones Heatmap Layer
+  // Render Ambush Zones
   useEffect(() => {
     const group = ambushGroupRef.current;
     if (!group) return;
@@ -465,15 +453,14 @@ export function TacticalMap({
 
     for (const zone of ambushZones) {
       const prob = zone.probabilities[timeFilter];
-      const heatColor = prob >= 75 ? "#f59e0b" : "#fb923c";
-
       const circle = L.circle([zone.lat, zone.lng], {
         radius: zone.radiusMeters,
-        color: heatColor,
+        color: "#d97706",
         weight: 1,
-        opacity: 0.35,
-        fillColor: heatColor,
-        fillOpacity: Math.min(0.32, Math.max(0.1, (prob / 100) * 0.32)),
+        dashArray: "4 4",
+        opacity: 0.45,
+        fillColor: "#d97706",
+        fillOpacity: Math.min(0.18, Math.max(0.06, (prob / 100) * 0.18)),
       });
       circle.on("click", () => {
         setSelectedPopup({
@@ -556,10 +543,10 @@ export function TacticalMap({
 
     if (userLocation) {
       L.circleMarker([userLocation.lat, userLocation.lng], {
-        radius: 7,
+        radius: 6,
         color: "#ffffff",
-        weight: 2.5,
-        fillColor: "#06b6d4",
+        weight: 2,
+        fillColor: "#3b82f6",
         fillOpacity: 1,
       }).addTo(group);
     }
@@ -567,11 +554,11 @@ export function TacticalMap({
     if (darijaPreviewPlace) {
       const icon = L.divIcon({
         className: "",
-        iconSize: [38, 38],
-        iconAnchor: [19, 19],
-        html: `<div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;">
-          <span class="triq-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;border:2px solid #22d3ee;"></span>
-          <div style="width:20px;height:20px;border-radius:9999px;background:#0891b2;border:2px solid #cffafe;box-shadow:0 0 18px #22d3ee;"></div>
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
+          <span style="position:absolute;inset:0;border-radius:9999px;background:rgba(59,130,246,0.22);border:1px solid rgba(59,130,246,0.5);"></span>
+          <div style="width:12px;height:12px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;"></div>
         </div>`,
       });
       L.marker([darijaPreviewPlace.lat, darijaPreviewPlace.lng], {
@@ -579,23 +566,21 @@ export function TacticalMap({
         zIndexOffset: 700,
       }).addTo(group);
       map.flyTo([darijaPreviewPlace.lat, darijaPreviewPlace.lng], 13, {
-        duration: 0.85,
+        duration: 0.75,
       });
     }
   }, [darijaPreviewPlace, userLocation]);
 
-  // Imperative focus from Route X-Ray Timeline clicks
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusCommand) return;
     const { target } = focusCommand;
     map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 13), {
-      duration: 0.75,
+      duration: 0.7,
     });
     setSelectedPopup(target);
   }, [focusCommand]);
 
-  // Imperative viewport controls (Zoom +/- & Locate Me)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !viewportCommand) return;
@@ -611,12 +596,12 @@ export function TacticalMap({
       map.flyTo(
         [viewportCommand.lat, viewportCommand.lng],
         viewportCommand.zoom ?? 13,
-        { duration: 0.8 },
+        { duration: 0.75 },
       );
     }
   }, [viewportCommand]);
 
-  // Render Co-Pilot Directional Driver Marker & Auto-Follow camera
+  // Co-Pilot Directional Driver Marker
   useEffect(() => {
     const map = mapRef.current;
     const driverGroup = driverGroupRef.current;
@@ -660,7 +645,6 @@ export function TacticalMap({
     }
   }, [coPilotActive, coPilotPosition, coPilotHeading, coPilotAutoFollow]);
 
-  // Open / close Leaflet popup when selectedPopup changes
   const resolvedPopupData = useMemo(() => {
     if (!selectedPopup) return null;
     if (selectedPopup.kind === "fixed") {
@@ -705,42 +689,54 @@ export function TacticalMap({
         basemap === "dark" ? "triq-dark-basemap" : ""
       }`}
     >
-      <div ref={containerRef} className="h-full w-full outline-none" />
+      <div
+        ref={containerRef}
+        dir="ltr"
+        className="h-full w-full outline-none"
+      />
 
       {popupContainer &&
         resolvedPopupData &&
         createPortal(
-          <div className="p-3.5 text-slate-100 min-w-[250px] max-w-[300px]">
+          <div
+            dir={language === "dar" ? "rtl" : "ltr"}
+            className="min-w-[248px] max-w-[296px] p-3.5 text-zinc-100"
+          >
             {resolvedPopupData.kind === "fixed" && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 pr-5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-400/40 bg-indigo-500/20 text-indigo-300">
-                    <Camera className="h-3.5 w-3.5" />
+              <div className="space-y-2.5">
+                <div className="flex items-start gap-2.5 pr-4">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-800/80 text-zinc-300">
+                    <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-white leading-tight">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium leading-tight text-zinc-100">
                       {resolvedPopupData.radar.name}
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      {resolvedPopupData.radar.road} •{" "}
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                      {resolvedPopupData.radar.road} ·{" "}
                       {resolvedPopupData.radar.city}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  {resolvedPopupData.radar.speedLimit && (
-                    <span className="rounded-md border border-red-400/40 bg-red-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-red-200">
+
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
+                  {typeof resolvedPopupData.radar.speedLimit === "number" && (
+                    <span
+                      dir="ltr"
+                      className="tabular-nums rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100"
+                    >
                       {resolvedPopupData.radar.speedLimit} km/h
                     </span>
                   )}
-                  <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-300">
+                  <span className="rounded border border-white/10 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] text-zinc-400">
                     {resolvedPopupData.radar.source === "osm"
                       ? t.fixedRadarSourceOsm
                       : t.fixedRadarSourceCurated}
                   </span>
                 </div>
+
                 {resolvedPopupData.radar.direction && (
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-zinc-400">
                     {resolvedPopupData.radar.direction}
                   </p>
                 )}
@@ -748,31 +744,36 @@ export function TacticalMap({
             )}
 
             {resolvedPopupData.kind === "ambush" && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 pr-5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-amber-500/20 text-amber-300">
-                    <Flame className="h-3.5 w-3.5" />
+              <div className="space-y-2.5">
+                <div className="flex items-start gap-2.5 pr-4">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
+                    <Flame className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-white leading-tight">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium leading-tight text-zinc-100">
                       {language === "dar"
                         ? resolvedPopupData.zone.nameDar
                         : resolvedPopupData.zone.nameFr}
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
                       {resolvedPopupData.zone.roadName}
                     </div>
                   </div>
                 </div>
-                <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
-                  <div className="mb-1 inline-block rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
-                    {t.ambushEstimationTag}
+
+                <div className="space-y-1.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-amber-300">
+                      {t.ambushEstimationTag}
+                    </span>
+                    <span className="tabular-nums text-[12px] font-semibold text-amber-300">
+                      {resolvedPopupData.zone.probabilities[timeFilter]}%
+                    </span>
                   </div>
-                  <div className="font-mono text-xs font-bold text-amber-300">
-                    {resolvedPopupData.zone.probabilities[timeFilter]}%{" "}
-                    {t.probabilityLabel} {resolvedPopupData.zone.peakWindow}
+                  <div className="text-[11px] text-zinc-400 tabular-nums">
+                    {t.peakWindowLabel}: {resolvedPopupData.zone.peakWindow}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-300">
+                  <p className="text-[11px] leading-relaxed text-zinc-300">
                     {language === "dar"
                       ? resolvedPopupData.zone.descriptionDar
                       : resolvedPopupData.zone.descriptionFr}
@@ -783,63 +784,69 @@ export function TacticalMap({
 
             {resolvedPopupData.kind === "live" && (
               <div className="space-y-2.5">
-                <div className="flex items-start gap-2 pr-5">
+                <div className="flex items-start gap-2.5 pr-4">
                   <div
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
                       resolvedPopupData.report.type === "mobile_radar"
-                        ? "border-red-400/50 bg-red-500/20 text-red-300"
-                        : resolvedPopupData.report.type === "checkpoint"
-                          ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
-                          : resolvedPopupData.report.type === "traffic"
-                            ? "border-orange-400/50 bg-orange-500/20 text-orange-300"
-                            : "border-yellow-400/50 bg-yellow-500/20 text-yellow-300"
+                        ? "border-red-500/30 bg-red-500/15 text-red-400"
+                        : "border-amber-500/30 bg-amber-500/15 text-amber-400"
                     }`}
                   >
-                    {resolvedPopupData.report.type === "mobile_radar" ? (
-                      <Radar className="h-3.5 w-3.5" />
-                    ) : resolvedPopupData.report.type === "checkpoint" ? (
-                      <Shield className="h-3.5 w-3.5" />
-                    ) : resolvedPopupData.report.type === "traffic" ? (
-                      <CarFront className="h-3.5 w-3.5" />
-                    ) : (
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                    )}
+                    <LiveReportPopupGlyph type={resolvedPopupData.report.type} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
+                      <span
+                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          resolvedPopupData.report.type === "mobile_radar"
+                            ? "text-red-400"
+                            : "text-amber-400"
+                        }`}
+                      >
                         {t.alertTypes[resolvedPopupData.report.type]}
                       </span>
                       {resolvedPopupData.report.source === "telegram" && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200">
-                          via Telegram
+                        <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                          {t.viaTelegramTag}
                         </span>
                       )}
                     </div>
-                    <div className="text-xs font-bold text-white leading-tight">
+                    <div className="mt-0.5 text-[13px] font-medium leading-tight text-zinc-100">
                       {resolvedPopupData.report.locationLabel}
                     </div>
                   </div>
                 </div>
 
-                <p className="text-[11px] leading-relaxed text-slate-300">
-                  {resolvedPopupData.report.note}
-                </p>
+                {resolvedPopupData.report.note && (
+                  <p className="text-[12px] leading-relaxed text-zinc-300">
+                    {resolvedPopupData.report.note}
+                  </p>
+                )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px]">
-                  <span className="flex items-center gap-1 font-mono text-emerald-300">
-                    <Clock className="h-3 w-3" />
-                    {t.ttlRemaining}{" "}
-                    {formatCountdown(resolvedPopupData.report.expiresAt, nowMs)}
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-900/90 px-2.5 py-1.5 text-[11px]">
+                  <span className="flex items-center gap-1.5 tabular-nums text-zinc-300">
+                    <Clock className="h-3 w-3 text-zinc-400" strokeWidth={1.75} />
+                    <span>
+                      {t.ttlRemaining}{" "}
+                      <strong className="font-medium text-zinc-100">
+                        {formatCountdown(
+                          resolvedPopupData.report.expiresAt,
+                          nowMs,
+                        )}
+                      </strong>
+                    </span>
                   </span>
                   {resolvedPopupData.report.speedLimit && (
-                    <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-200">
+                    <span
+                      dir="ltr"
+                      className="tabular-nums rounded border border-red-500/30 bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"
+                    >
                       {resolvedPopupData.report.speedLimit} km/h
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <div className="flex items-center justify-between text-[11px] text-zinc-500">
                   <span>
                     {formatTimeAgo(
                       resolvedPopupData.report.createdAt,
@@ -847,24 +854,30 @@ export function TacticalMap({
                       language,
                     )}
                   </span>
-                  <span className="font-mono">
-                    👍 {resolvedPopupData.report.confirmations} • 👎{" "}
-                    {resolvedPopupData.report.goneVotes}/3
+                  <span className="inline-flex items-center gap-2.5 tabular-nums text-zinc-400">
+                    <span className="inline-flex items-center gap-1">
+                      <ThumbsUp className="h-3 w-3" strokeWidth={1.75} />
+                      {resolvedPopupData.report.confirmations}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
+                      {resolvedPopupData.report.goneVotes}/3
+                    </span>
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     disabled={votingId === resolvedPopupData.report.id}
                     onClick={() =>
                       handleVote(resolvedPopupData.report.id, "confirm")
                     }
-                    className="flex items-center justify-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1.5 text-[11px] font-semibold text-emerald-200 disabled:opacity-50 transition"
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/90 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 transition hover:bg-zinc-700/80 disabled:opacity-50"
                   >
-                    <ThumbsUp className="h-3 w-3" />
+                    <ThumbsUp className="h-3 w-3 text-emerald-400" strokeWidth={1.75} />
                     <span>{t.stillThereBtn}</span>
-                    <span className="font-mono text-[9px] text-emerald-300">
+                    <span className="tabular-nums text-[10px] text-zinc-400">
                       +15m
                     </span>
                   </button>
@@ -874,9 +887,9 @@ export function TacticalMap({
                     onClick={() =>
                       handleVote(resolvedPopupData.report.id, "gone")
                     }
-                    className="flex items-center justify-center gap-1 rounded-lg border border-red-400/35 bg-red-500/15 hover:bg-red-500/25 px-2 py-1.5 text-[11px] font-semibold text-red-200 disabled:opacity-50 transition"
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
                   >
-                    <ThumbsDown className="h-3 w-3" />
+                    <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
                     <span>{t.goneBtn}</span>
                   </button>
                 </div>

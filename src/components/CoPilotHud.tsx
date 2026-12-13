@@ -4,15 +4,15 @@ import {
   AlertTriangle,
   Bell,
   Camera,
+  CarFront,
+  Compass,
   Flame,
-  Gauge,
-  LocateFixed,
   Navigation,
   Pause,
   Play,
   Radar,
   Shield,
-  Smartphone,
+  Sun,
   Volume2,
   VolumeX,
   X,
@@ -32,10 +32,15 @@ interface CoPilotHudProps {
   isActive: boolean;
   mode: CoPilotDriveMode;
   audioMode: CoPilotAudioMode;
+  onChangeAudioMode: (mode: CoPilotAudioMode) => void;
   simSpeedMultiplier: SimSpeedMultiplier;
+  onChangeSimSpeedMultiplier: (mult: SimSpeedMultiplier) => void;
   simPaused: boolean;
+  onToggleSimPaused: () => void;
   autoFollow: boolean;
+  onToggleAutoFollow: () => void;
   includeAmbush: boolean;
+  onToggleIncludeAmbush: () => void;
   driverSpeedKmh: number;
   closestHazard: CoPilotClosestTelemetry | null;
   activeBannerAlert: CoPilotHazardAlert | null;
@@ -44,33 +49,28 @@ interface CoPilotHudProps {
   simProgressPct: number;
   hasActiveRoute: boolean;
   onStop: () => void;
-  onSwitchMode: (mode: CoPilotDriveMode) => void;
-  onChangeAudioMode: (mode: CoPilotAudioMode) => void;
-  onChangeSimSpeed: (mult: SimSpeedMultiplier) => void;
-  onToggleSimPaused: () => void;
-  onToggleAutoFollow: () => void;
-  onToggleIncludeAmbush: () => void;
+  onSwitchDriveMode: (nextMode: CoPilotDriveMode) => void;
   onTestAudio: () => void;
   t: Translations;
   language: Language;
 }
 
-function CoPilotHazardIcon({
-  hazard,
-  className,
-}: {
-  hazard: CoPilotHazard;
-  className?: string;
-}) {
-  if (hazard.kind === "fixed_radar") return <Camera className={className} />;
-  if (hazard.kind === "ambush_zone") return <Flame className={className} />;
+function CoPilotHazardIcon({ hazard }: { hazard: CoPilotHazard }) {
+  if (hazard.kind === "fixed_radar") {
+    return <Camera className="h-4 w-4" strokeWidth={1.75} />;
+  }
+  if (hazard.kind === "ambush_zone") {
+    return <Flame className="h-4 w-4" strokeWidth={1.75} />;
+  }
   switch (hazard.reportType) {
     case "mobile_radar":
-      return <Radar className={className} />;
+      return <Radar className="h-4 w-4" strokeWidth={1.75} />;
     case "checkpoint":
-      return <Shield className={className} />;
+      return <Shield className="h-4 w-4" strokeWidth={1.75} />;
+    case "traffic":
+      return <CarFront className="h-4 w-4" strokeWidth={1.75} />;
     default:
-      return <AlertTriangle className={className} />;
+      return <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />;
   }
 }
 
@@ -78,10 +78,15 @@ export function CoPilotHud({
   isActive,
   mode,
   audioMode,
+  onChangeAudioMode,
   simSpeedMultiplier,
+  onChangeSimSpeedMultiplier,
   simPaused,
+  onToggleSimPaused,
   autoFollow,
+  onToggleAutoFollow,
   includeAmbush,
+  onToggleIncludeAmbush,
   driverSpeedKmh,
   closestHazard,
   activeBannerAlert,
@@ -90,353 +95,330 @@ export function CoPilotHud({
   simProgressPct,
   hasActiveRoute,
   onStop,
-  onSwitchMode,
-  onChangeAudioMode,
-  onChangeSimSpeed,
-  onToggleSimPaused,
-  onToggleAutoFollow,
-  onToggleIncludeAmbush,
+  onSwitchDriveMode,
   onTestAudio,
   t,
   language,
 }: CoPilotHudProps) {
   if (!isActive) return null;
 
-  const displayedTelemetry = activeBannerAlert ?? closestHazard;
-  const speedLimit = displayedTelemetry?.hazard.speedLimit;
-  const isOverspeed = Boolean(
-    displayedTelemetry?.isOverspeed &&
-      (activeBannerAlert ||
-        (closestHazard && closestHazard.distanceMeters <= 800)),
-  );
+  const displayedSpeedLimit =
+    activeBannerAlert?.hazard.speedLimit ?? closestHazard?.hazard.speedLimit;
+  const isOverspeed =
+    activeBannerAlert?.isOverspeed ||
+    closestHazard?.isOverspeed ||
+    (typeof displayedSpeedLimit === "number" &&
+      driverSpeedKmh > displayedSpeedLimit + 3);
 
-  const isImminent = activeBannerAlert?.stage === "imminent_150m";
-  const isEarly = activeBannerAlert?.stage === "early_500m";
+  const bannerIsImminent =
+    activeBannerAlert?.stage === "imminent_150m" ||
+    activeBannerAlert?.isOverspeed;
 
-  const bannerStyle =
-    isImminent || isOverspeed
-      ? "border-red-500/70 bg-red-950/80 shadow-[0_0_25px_rgba(239,68,68,0.35)]"
-      : isEarly
-        ? "border-amber-400/60 bg-amber-950/65 shadow-[0_0_20px_rgba(245,158,11,0.22)]"
-        : "border-white/10 bg-black/40";
+  const gpsStatusText =
+    gpsError === "denied"
+      ? t.copilotGpsDenied
+      : gpsError === "unsupported"
+        ? t.copilotGpsUnsupported
+        : gpsError === "unavailable"
+          ? t.copilotGpsWaiting
+          : null;
 
   function cycleAudioMode() {
-    const order: CoPilotAudioMode[] = [
-      "voice_and_chime",
-      "chime_only",
-      "muted",
-    ];
-    const nextIdx = (order.indexOf(audioMode) + 1) % order.length;
-    onChangeAudioMode(order[nextIdx]);
+    if (audioMode === "voice_and_chime") {
+      onChangeAudioMode("chime_only");
+    } else if (audioMode === "chime_only") {
+      onChangeAudioMode("muted");
+    } else {
+      onChangeAudioMode("voice_and_chime");
+    }
   }
 
   return (
     <section
+      dir={language === "dar" ? "rtl" : "ltr"}
       aria-label={t.copilotTitle}
-      className="pointer-events-auto fixed left-2.5 right-2.5 top-[134px] z-[880] lg:left-[425px] lg:right-4 lg:top-[76px] lg:max-w-[740px]"
+      className="pointer-events-auto fixed inset-x-3 top-[64px] z-[880] md:inset-x-auto md:end-4 md:top-16 md:w-[336px]"
     >
-      <div className="rounded-2xl border border-cyan-400/30 bg-[#0A0F1B]/90 p-3 backdrop-blur-xl shadow-2xl space-y-2.5">
+      <div className="overflow-hidden rounded-2xl border border-white/12 bg-[#111114]/95 shadow-2xl backdrop-blur-xl">
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cyan-400" />
-            </span>
-            <span className="text-xs font-bold tracking-wide text-white">
+            <span className="h-2 w-2 rounded-full bg-blue-500" />
+            <span className="text-[12px] font-semibold tracking-tight text-zinc-100">
               {t.copilotTitle}
             </span>
             <span
-              className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+              title={
+                wakeLockActive ? t.copilotWakeLockOn : t.copilotWakeLockOff
+              }
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
                 wakeLockActive
-                  ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-300"
-                  : "border-white/10 bg-white/5 text-slate-400"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                  : "border-white/10 bg-zinc-900 text-zinc-500"
               }`}
             >
-              <Smartphone className="h-2.5 w-2.5" />
-              {wakeLockActive ? t.copilotWakeLockOn : t.copilotWakeLockOff}
+              <Sun className="h-2.5 w-2.5" strokeWidth={1.75} />
+              <span>{wakeLockActive ? "Wake" : "Auto"}</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* Drive Mode Switch */}
-            <div className="flex items-center rounded-lg border border-white/10 bg-black/45 p-0.5">
-              <button
-                type="button"
-                onClick={() => onSwitchMode("gps")}
-                className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                  mode === "gps"
-                    ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/40"
-                    : "text-slate-400 hover:text-slate-200"
+          <button
+            type="button"
+            onClick={onStop}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/35 hover:bg-red-500/10 hover:text-red-300"
+          >
+            <X className="h-3 w-3" strokeWidth={1.75} />
+            <span>{t.copilotStopBtn}</span>
+          </button>
+        </div>
+
+        {/* Active Approach Banner */}
+        {activeBannerAlert && (
+          <div
+            className={`flex items-center justify-between gap-2.5 border-b px-3.5 py-2.5 ${
+              bannerIsImminent
+                ? "border-red-500/35 bg-red-500/15 text-red-100"
+                : "border-amber-500/30 bg-amber-500/12 text-amber-100"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                  bannerIsImminent
+                    ? "border-red-500/40 bg-red-500/20 text-red-300"
+                    : "border-amber-500/35 bg-amber-500/20 text-amber-300"
                 }`}
               >
-                {t.copilotLiveGps}
+                <CoPilotHazardIcon hazard={activeBannerAlert.hazard} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-wider ${
+                      bannerIsImminent ? "text-red-300" : "text-amber-300"
+                    }`}
+                  >
+                    {activeBannerAlert.stage === "imminent_150m"
+                      ? t.copilotApproachImminent
+                      : t.copilotApproachEarly}
+                  </span>
+                  {activeBannerAlert.isOverspeed && (
+                    <span className="rounded bg-red-500 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                      {t.copilotOverspeedBadge}
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-[12px] font-medium text-white">
+                  {activeBannerAlert.hazard.label}
+                </div>
+              </div>
+            </div>
+
+            <div dir="ltr" className="shrink-0 text-end tabular-nums">
+              <div className="text-[16px] font-semibold leading-none text-white">
+                {activeBannerAlert.distanceMeters} m
+              </div>
+              {typeof activeBannerAlert.hazard.speedLimit === "number" && (
+                <div className="mt-0.5 text-[10px] text-zinc-300">
+                  {activeBannerAlert.hazard.speedLimit} km/h
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Speedometer & Next Hazard Telemetry */}
+        <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex min-w-[74px] flex-col items-center justify-center rounded-xl border px-2.5 py-1.5 ${
+                isOverspeed
+                  ? "border-red-500/45 bg-red-500/12"
+                  : "border-white/10 bg-zinc-950/80"
+              }`}
+            >
+              <span
+                className={`tabular-nums text-[26px] font-semibold leading-none tracking-tight ${
+                  isOverspeed ? "text-red-400" : "text-zinc-100"
+                }`}
+              >
+                {driverSpeedKmh}
+              </span>
+              <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                km/h
+              </span>
+            </div>
+
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 tabular-nums text-[13px] font-bold ${
+                typeof displayedSpeedLimit === "number"
+                  ? "border-red-500 bg-zinc-100 text-zinc-950"
+                  : "border-zinc-700 bg-zinc-900 text-zinc-500"
+              }`}
+            >
+              {displayedSpeedLimit ?? "—"}
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1 text-end">
+            {closestHazard ? (
+              <div>
+                <div
+                  dir="ltr"
+                  className="tabular-nums text-[14px] font-semibold text-zinc-100"
+                >
+                  {closestHazard.distanceMeters} m
+                </div>
+                <div className="truncate text-[11px] text-zinc-400">
+                  {closestHazard.hazard.label}
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] text-zinc-500">
+                {t.copilotNoHazardAhead}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* GPS Status Warning (if any) */}
+        {mode === "gps" && gpsStatusText && (
+          <div className="mx-3.5 mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+            {gpsStatusText}
+          </div>
+        )}
+
+        {/* Controls Footer */}
+        <div className="space-y-2 border-t border-white/[0.06] bg-zinc-950/55 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg border border-white/[0.08] bg-zinc-900 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onSwitchDriveMode("gps")}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+                  mode === "gps"
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                <Compass className="h-3 w-3" strokeWidth={1.75} />
+                <span>{t.copilotLiveGps}</span>
               </button>
               <button
                 type="button"
                 disabled={!hasActiveRoute}
-                onClick={() => onSwitchMode("simulate")}
-                className={`rounded-md px-2 py-1 text-[11px] font-medium transition disabled:opacity-40 ${
+                title={hasActiveRoute ? undefined : t.copilotNoRouteForSim}
+                onClick={() => onSwitchDriveMode("simulate")}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition disabled:opacity-40 ${
                   mode === "simulate"
-                    ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-blue-500/20 text-blue-300"
+                    : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                {t.copilotSimulateBtn}
+                <Navigation className="h-3 w-3" strokeWidth={1.75} />
+                <span>{t.copilotSimulateBtn}</span>
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onStop}
-              aria-label={t.copilotStopBtn}
-              className="flex items-center gap-1 rounded-lg border border-red-400/35 bg-red-500/15 hover:bg-red-500/25 px-2 py-1 text-[11px] font-semibold text-red-200 transition"
-            >
-              <X className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t.copilotStopBtn}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Speedometer + Next Hazard Alert Banner */}
-        <div className="flex items-stretch gap-2.5">
-          {/* Speedometer + Limit Sign */}
-          <div className="flex shrink-0 items-center gap-2.5 rounded-xl border border-white/10 bg-black/45 px-3 py-2">
-            <div className="text-center">
-              <div
-                className={`font-mono text-2xl font-extrabold leading-none ${
-                  isOverspeed ? "text-red-400 animate-pulse" : "text-white"
-                }`}
-              >
-                {driverSpeedKmh}
-              </div>
-              <div className="mt-0.5 flex items-center justify-center gap-1 font-mono text-[9px] text-slate-400">
-                <Gauge className="h-2.5 w-2.5 text-cyan-400" />
-                <span>km/h</span>
-              </div>
-            </div>
-
-            {typeof speedLimit === "number" && (
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full border-[3px] bg-white font-mono text-xs font-black text-slate-950 shadow-md ${
-                  isOverspeed
-                    ? "border-red-600 ring-2 ring-red-500 animate-pulse"
-                    : "border-red-600"
-                }`}
-              >
-                {speedLimit}
-              </div>
-            )}
-          </div>
-
-          {/* Alert / Telemetry Banner */}
-          <div
-            className={`flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition-all ${bannerStyle}`}
-          >
-            {mode === "gps" && gpsError ? (
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-amber-200">
-                  {gpsError === "unsupported"
-                    ? t.copilotGpsUnsupported
-                    : t.copilotGpsDenied}
-                </span>
-                {hasActiveRoute && (
-                  <button
-                    type="button"
-                    onClick={() => onSwitchMode("simulate")}
-                    className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition"
-                  >
-                    {t.copilotSimulateBtn}
-                  </button>
-                )}
-              </div>
-            ) : activeBannerAlert ? (
-              <>
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-                      isImminent || isOverspeed
-                        ? "border-red-400 bg-red-500/30 text-white animate-pulse"
-                        : "border-amber-400 bg-amber-500/25 text-amber-200"
-                    }`}
-                  >
-                    <CoPilotHazardIcon
-                      hazard={activeBannerAlert.hazard}
-                      className="h-4.5 w-4.5"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`font-mono text-[10px] font-bold uppercase ${
-                          isImminent ? "text-red-300" : "text-amber-300"
-                        }`}
-                      >
-                        {isImminent
-                          ? t.copilotApproachImminent
-                          : t.copilotApproachEarly}
-                      </span>
-                      {activeBannerAlert.isOverspeed && (
-                        <span className="rounded bg-red-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white animate-pulse">
-                          {t.copilotOverspeedBadge}
-                        </span>
-                      )}
-                    </div>
-                    <div className="truncate text-xs font-bold text-white">
-                      {activeBannerAlert.hazard.label}
-                    </div>
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="font-mono text-lg font-black text-white leading-none">
-                    {activeBannerAlert.distanceMeters} m
-                  </div>
-                </div>
-              </>
-            ) : closestHazard ? (
-              <>
-                <div className="flex min-w-0 items-center gap-2">
-                  <CoPilotHazardIcon
-                    hazard={closestHazard.hazard}
-                    className="h-4 w-4 shrink-0 text-cyan-300"
-                  />
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-slate-100">
-                      {closestHazard.hazard.label}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {language === "dar" ? "أقرب تنبيه قدامك" : "Prochain capteur"}
-                    </div>
-                  </div>
-                </div>
-                <div className="shrink-0 font-mono text-sm font-bold text-cyan-300">
-                  {closestHazard.distanceMeters} m
-                </div>
-              </>
-            ) : (
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <Navigation className="h-4 w-4 shrink-0 text-emerald-400" />
-                <span>
-                  {mode === "gps" && driverSpeedKmh === 0
-                    ? t.copilotGpsWaiting
-                    : t.copilotNoHazardAhead}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Bottom Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Audio Mode Cycle */}
-            <button
-              type="button"
-              onClick={cycleAudioMode}
-              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                audioMode === "muted"
-                  ? "border-white/10 bg-white/[0.03] text-slate-400"
-                  : "border-cyan-400/40 bg-cyan-500/15 text-cyan-200"
-              }`}
-            >
-              {audioMode === "muted" ? (
-                <VolumeX className="h-3.5 w-3.5" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5" />
-              )}
-              <span>{t.copilotAudioModes[audioMode]}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onTestAudio}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/10 px-2 py-1 text-[11px] font-medium text-slate-200 transition"
-            >
-              <Bell className="h-3 w-3 text-amber-300" />
-              <span>{t.copilotTestAudioBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleAutoFollow}
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                autoFollow
-                  ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-200"
-                  : "border-white/10 bg-white/[0.03] text-slate-400"
-              }`}
-            >
-              <LocateFixed className="h-3 w-3" />
-              <span>{t.copilotAutoFollow}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleIncludeAmbush}
-              className={`hidden sm:flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                includeAmbush
-                  ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
-                  : "border-white/10 bg-white/[0.03] text-slate-400"
-              }`}
-            >
-              <Flame className="h-3 w-3" />
-              <span>{t.copilotIncludeAmbush}</span>
-            </button>
-          </div>
-
-          {/* Simulation Playback Controls */}
-          {mode === "simulate" && (
-            <div className="flex items-center gap-1.5">
-              <div className="flex items-center rounded-lg border border-white/10 bg-black/40 p-0.5 font-mono text-[10px]">
-                {([1, 5, 15] as SimSpeedMultiplier[]).map((mult) => (
+            {mode === "simulate" && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={onToggleSimPaused}
+                  aria-label={
+                    simPaused ? t.copilotResumeBtn : t.copilotPauseBtn
+                  }
+                  className="rounded-md border border-white/10 bg-zinc-900 p-1.5 text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                >
+                  {simPaused ? (
+                    <Play className="h-3 w-3" strokeWidth={1.75} />
+                  ) : (
+                    <Pause className="h-3 w-3" strokeWidth={1.75} />
+                  )}
+                </button>
+                {([1, 5, 15] as const).map((mult) => (
                   <button
                     key={mult}
                     type="button"
-                    onClick={() => onChangeSimSpeed(mult)}
-                    className={`rounded px-1.5 py-0.5 font-bold transition ${
+                    onClick={() => onChangeSimSpeedMultiplier(mult)}
+                    className={`tabular-nums rounded-md border px-1.5 py-1 text-[10px] font-semibold transition ${
                       simSpeedMultiplier === mult
-                        ? "bg-emerald-500/25 text-emerald-200"
-                        : "text-slate-400 hover:text-white"
+                        ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
+                        : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
                     {mult}x
                   </button>
                 ))}
               </div>
+            )}
+          </div>
+
+          {mode === "simulate" && (
+            <div className="flex items-center gap-2 text-[10px] text-zinc-400">
+              <span className="shrink-0">{t.copilotSimulatingLabel}</span>
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full bg-blue-500 transition-all duration-150"
+                  style={{ width: `${simProgressPct}%` }}
+                />
+              </div>
+              <span className="tabular-nums shrink-0">{simProgressPct}%</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={cycleAudioMode}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-200 transition hover:bg-zinc-800"
+              >
+                {audioMode === "voice_and_chime" ? (
+                  <Volume2 className="h-3 w-3 text-blue-400" strokeWidth={1.75} />
+                ) : audioMode === "chime_only" ? (
+                  <Bell className="h-3 w-3 text-amber-400" strokeWidth={1.75} />
+                ) : (
+                  <VolumeX className="h-3 w-3 text-zinc-500" strokeWidth={1.75} />
+                )}
+                <span>{t.copilotAudioModes[audioMode]}</span>
+              </button>
 
               <button
                 type="button"
-                onClick={onToggleSimPaused}
-                className="flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/20 hover:bg-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition"
+                onClick={onTestAudio}
+                className="rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
               >
-                {simPaused ? (
-                  <>
-                    <Play className="h-3 w-3" />
-                    <span>{t.copilotResumeBtn}</span>
-                  </>
-                ) : (
-                  <>
-                    <Pause className="h-3 w-3" />
-                    <span>{t.copilotPauseBtn}</span>
-                  </>
-                )}
+                {t.copilotTestAudioBtn}
               </button>
-
-              <span className="font-mono text-[11px] text-emerald-300 w-9 text-right">
-                {simProgressPct}%
-              </span>
             </div>
-          )}
-        </div>
 
-        {/* Route simulation progress bar */}
-        {mode === "simulate" && (
-          <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200"
-              style={{ width: `${simProgressPct}%` }}
-            />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onToggleAutoFollow}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  autoFollow
+                    ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {t.copilotAutoFollow}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleIncludeAmbush}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  includeAmbush
+                    ? "border-amber-500/35 bg-amber-500/12 text-amber-300"
+                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {t.copilotIncludeAmbush}
+              </button>
+            </div>
           </div>
-        )}
+        </div>
       </div>
     </section>
   );
