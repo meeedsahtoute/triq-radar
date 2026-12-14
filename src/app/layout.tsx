@@ -24,6 +24,7 @@ export const metadata: Metadata = {
   title: "TriqRadar — Road Safety & Radar Intelligence · Morocco",
   description:
     "Inspect any Moroccan route before driving with OSRM Route X-Ray, 200m Haversine filtering, live community alerts, and audio Co-Pilot guidance.",
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {

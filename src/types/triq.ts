@@ -6,12 +6,21 @@ export type TimeOfDayFilter = "all" | "morning" | "afternoon" | "night";
 
 export type DataMode = "demo" | "live";
 
+export type VehicleClass = "car" | "moto" | "truck";
+
 export interface LatLng {
   lat: number;
   lng: number;
 }
 
 export type RadarVerificationStatus = "osm_verified" | "community_estimate";
+
+export type FixedRadarKind =
+  | "standard"
+  | "tourelle"
+  | "autonomous"
+  | "red_light"
+  | "average_speed";
 
 export interface FixedRadar {
   id: string;
@@ -22,12 +31,21 @@ export interface FixedRadar {
   city: string;
   speedLimit?: number;
   direction?: string;
+  radarKind?: FixedRadarKind;
+  bidirectional?: boolean;
+  bearingDeg?: number;
+  segmentLengthMeters?: number;
   source: "osm" | "curated";
   verificationStatus?: RadarVerificationStatus;
 }
 
 export type LiveReportType =
   | "mobile_radar"
+  | "tourelle"
+  | "autonomous"
+  | "red_light"
+  | "unmarked_car"
+  | "average_speed"
   | "checkpoint"
   | "traffic"
   | "hazard";
@@ -88,10 +106,7 @@ export interface RouteOption {
   isFallback?: boolean;
 }
 
-export type DetectedHazardKind =
-  | "fixed_radar"
-  | "live_report"
-  | "ambush_zone";
+export type DetectedHazardKind = "fixed_radar" | "live_report" | "ambush_zone";
 
 export interface DetectedHazard {
   id: string;
@@ -136,7 +151,9 @@ export interface ParsedDarijaReport {
   locationQuery: string;
   rawLocationPhrase: string;
   speedLimit?: number;
+  roadName?: string;
   note: string;
+  transcript?: string;
   confidence: number;
   matchedKeywords: string[];
   corridorEndpoints?: [string, string];
@@ -160,6 +177,10 @@ export interface CoPilotHazard {
   id: string;
   kind: DetectedHazardKind;
   reportType?: LiveReportType;
+  radarKind?: FixedRadarKind;
+  bidirectional?: boolean;
+  bearingDeg?: number;
+  segmentLengthMeters?: number;
   label: string;
   lat: number;
   lng: number;
@@ -181,3 +202,12 @@ export interface CoPilotClosestTelemetry {
   isOverspeed: boolean;
 }
 
+export interface ActiveAverageSpeedZone {
+  hazardId: string;
+  label: string;
+  averageSpeedKmh: number;
+  effectiveLimitKmh?: number;
+  distanceCoveredMeters: number;
+  distanceRemainingMeters: number;
+  isOverspeed: boolean;
+}

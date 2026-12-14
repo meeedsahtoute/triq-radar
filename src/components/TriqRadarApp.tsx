@@ -8,6 +8,13 @@ import { ROUTE_PRESETS } from "@/data/moroccoPlaces";
 import { useCoPilot } from "@/hooks/useCoPilot";
 import { haversineDistanceMeters, scanRouteHazards } from "@/lib/geo";
 import { I18N } from "@/lib/i18n";
+import { estimateRouteAdmTolls } from "@/lib/moroccoTolls";
+import {
+  deleteOfflineRoute,
+  listOfflineRoutes,
+  type OfflineSavedRoute,
+  saveRouteOffline,
+} from "@/lib/offlineCache";
 import { getBrowserSupabaseClient } from "@/lib/supabaseClient";
 import type {
   BasemapStyle,
@@ -23,6 +30,7 @@ import type {
   RouteOption,
   RoutePreset,
   TimeOfDayFilter,
+  VehicleClass,
 } from "@/types/triq";
 import { CoPilotHud } from "./CoPilotHud";
 import { type DarijaPreviewState } from "./DarijaQuickReportBox";
@@ -88,10 +96,13 @@ export function TriqRadarApp() {
   const [userLocation, setUserLocation] = useState<LatLng | null>(null);
 
   const [parsingDarija, setParsingDarija] = useState(false);
+  const [parsingVoice, setParsingVoice] = useState(false);
   const [darijaPreview, setDarijaPreview] = useState<DarijaPreviewState | null>(
     null,
   );
 
+  const [vehicleClass, setVehicleClass] = useState<VehicleClass>("car");
+  const [offlineRoutes, setOfflineRoutes] = useState<OfflineSavedRoute[]>([]);
   const [infoOpen, setInfoOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -125,6 +136,20 @@ export function TriqRadarApp() {
     document.documentElement.lang = language === "dar" ? "ar" : "fr";
     document.documentElement.dir = language === "dar" ? "rtl" : "ltr";
   }, [language]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+    let active = true;
+    void listOfflineRoutes().then((saved) => {
+      if (active) setOfflineRoutes(saved);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -308,7 +333,19 @@ export function TriqRadarApp() {
           setSelectedRouteIndex(0);
         }
       } catch {
-        // Ignore transient initial route fetch error
+        const saved = await listOfflineRoutes();
+        const first = saved[0];
+        if (active && first) {
+          setOriginPlace(first.origin);
+          setDestinationPlace(first.destination);
+          setOriginInput(first.origin.shortName);
+          setDestinationInput(first.destination.shortName);
+          setRoutes([first.route]);
+          setSelectedRouteIndex(0);
+          if (first.fixedRadars.length > 0) {
+            setFixedRadars(first.fixedRadars);
+          }
+        }
       }
     }
     void loadInitialRoute();
@@ -321,7 +358,7 @@ export function TriqRadarApp() {
   // Spatial Buffer Engine (200m X-Ray)
   const activeRoute = routes[selectedRouteIndex] ?? null;
 
-  // Co-Pilot Audio Alert Mode (Live GPS + Drive Simulator + Wake Lock)
+  // Co-Pilot Audio Alert Mode (Live GPS + Drive Simulator + Wake Lock + Troncon)
   const coPilot = useCoPilot({
     fixedRadars,
     liveReports: activeLiveReports,
@@ -329,8 +366,20 @@ export function TriqRadarApp() {
     activeRoute,
     timeFilter,
     language,
+    vehicleClass,
     nowMs,
   });
+
+  const tollEstimate = useMemo(() => {
+    if (!activeRoute || activeRoute.coordinates.length < 2) return null;
+    return estimateRouteAdmTolls(activeRoute.coordinates, vehicleClass);
+  }, [activeRoute, vehicleClass]);
+
+  const isCurrentRouteSavedOffline = useMemo(() => {
+    if (!originPlace || !destinationPlace) return false;
+    const targetId = `${originPlace.id}__${destinationPlace.id}`;
+    return offlineRoutes.some((r) => r.id === targetId);
+  }, [offlineRoutes, originPlace, destinationPlace]);
 
   function handleToggleCoPilot() {
     if (coPilot.isActive) {
@@ -523,6 +572,83 @@ export function TriqRadarApp() {
     }
   }
 
+  async function handleParseVoice(audioBlob: Blob) {
+    setParsingVoice(true);
+    try {
+      const formData = new FormData();
+      formData.append("audio", audioBlob, "voice.webm");
+      formData.append("mimeType", audioBlob.type || "audio/webm");
+
+      const res = await fetch("/api/parse-voice", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        showToast(t.voiceUnsupported);
+        return;
+      }
+      const data = (await res.json()) as {
+        parsed: ParsedDarijaReport;
+        transcript: string;
+        geocodedResults: GeocodedPlace[];
+        usedAi: boolean;
+      };
+      setDarijaPreview({
+        parsed: {
+          ...data.parsed,
+          transcript: data.transcript || data.parsed.transcript,
+        },
+        place: data.geocodedResults[0] ?? null,
+        usedAi: data.usedAi,
+      });
+      if (!data.geocodedResults[0]) {
+        showToast(
+          language === "dar"
+            ? "فهمنا الصوت ولكن مالقيناش البلاصة، حددها ف الخريطة"
+            : "Audio transcrit, lieu non trouvé automatiquement.",
+        );
+      }
+    } finally {
+      setParsingVoice(false);
+    }
+  }
+
+  async function handleSaveOfflineRoute() {
+    if (!originPlace || !destinationPlace || !activeRoute) return;
+    const entry: OfflineSavedRoute = {
+      id: `${originPlace.id}__${destinationPlace.id}`,
+      labelFr: `${originPlace.shortName} → ${destinationPlace.shortName}`,
+      labelDar: `${originPlace.shortName} ← ${destinationPlace.shortName}`,
+      origin: originPlace,
+      destination: destinationPlace,
+      route: activeRoute,
+      fixedRadars,
+      ambushZones: MOROCCO_AMBUSH_ZONES,
+      savedAt: Date.now(),
+    };
+    const nextList = await saveRouteOffline(entry);
+    setOfflineRoutes(nextList);
+    showToast(t.savedOfflineBtn);
+  }
+
+  function handleLoadOfflineRoute(saved: OfflineSavedRoute) {
+    setOriginPlace(saved.origin);
+    setDestinationPlace(saved.destination);
+    setOriginInput(saved.origin.shortName);
+    setDestinationInput(saved.destination.shortName);
+    setRoutes([saved.route]);
+    setSelectedRouteIndex(0);
+    if (saved.fixedRadars.length > 0) {
+      setFixedRadars(saved.fixedRadars);
+    }
+    showToast(t.offlineLoadedToast);
+  }
+
+  async function handleDeleteOfflineRoute(id: string) {
+    const nextList = await deleteOfflineRoute(id);
+    setOfflineRoutes(nextList);
+  }
+
   async function handleConfirmDarijaPreview() {
     if (!darijaPreview || !darijaPreview.place) return;
     const { parsed, place } = darijaPreview;
@@ -595,11 +721,26 @@ export function TriqRadarApp() {
     );
   }
 
+  const showVisualEdgeFlash =
+    coPilot.isActive &&
+    coPilot.visualFlashEnabled &&
+    (coPilot.activeBannerAlert?.isOverspeed ||
+      coPilot.activeAverageSpeedZone?.isOverspeed ||
+      (coPilot.closestHazard !== null &&
+        coPilot.closestHazard.distanceMeters <= 300 &&
+        coPilot.closestHazard.stage !== "none"));
+
   return (
     <main
       dir={language === "dar" ? "rtl" : "ltr"}
       className="relative h-[100dvh] w-screen overflow-hidden bg-[#09090B]"
     >
+      {showVisualEdgeFlash && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[990] border-[4px] border-red-500/80 animate-pulse"
+        />
+      )}
       {/* Full-bleed Map Canvas */}
       <DynamicTacticalMap
         basemap={basemap}
@@ -629,6 +770,7 @@ export function TriqRadarApp() {
         coPilotHeading={coPilot.driverHeading}
         coPilotAutoFollow={coPilot.autoFollow}
         skipInitialRouteFit={deepLinkCoords !== null}
+        vehicleClass={vehicleClass}
         onVoteReport={handleVoteReport}
         nowMs={nowMs}
         t={t}
@@ -679,6 +821,8 @@ export function TriqRadarApp() {
         mode={coPilot.mode}
         audioMode={coPilot.audioMode}
         onChangeAudioMode={coPilot.setAudioMode}
+        vehicleClass={vehicleClass}
+        onChangeVehicleClass={setVehicleClass}
         simSpeedMultiplier={coPilot.simSpeedMultiplier}
         onChangeSimSpeedMultiplier={coPilot.setSimSpeedMultiplier}
         simPaused={coPilot.simPaused}
@@ -687,9 +831,12 @@ export function TriqRadarApp() {
         onToggleAutoFollow={() => coPilot.setAutoFollow((v) => !v)}
         includeAmbush={coPilot.includeAmbush}
         onToggleIncludeAmbush={() => coPilot.setIncludeAmbush((v) => !v)}
+        visualFlashEnabled={coPilot.visualFlashEnabled}
+        onToggleVisualFlash={() => coPilot.setVisualFlashEnabled((v) => !v)}
         driverSpeedKmh={coPilot.driverSpeedKmh}
         closestHazard={coPilot.closestHazard}
         activeBannerAlert={coPilot.activeBannerAlert}
+        activeAverageSpeedZone={coPilot.activeAverageSpeedZone}
         wakeLockActive={coPilot.wakeLockActive}
         gpsError={coPilot.gpsError}
         simProgressPct={coPilot.simProgressPct}
@@ -760,7 +907,9 @@ export function TriqRadarApp() {
         onSelectLiveReport={handleSelectLiveReport}
         onVoteReport={handleVoteReport}
         onParseDarija={handleParseDarija}
+        onParseVoice={handleParseVoice}
         parsingDarija={parsingDarija}
+        parsingVoice={parsingVoice}
         darijaPreview={darijaPreview}
         onConfirmDarijaPreview={handleConfirmDarijaPreview}
         onDismissDarijaPreview={() => setDarijaPreview(null)}
@@ -773,6 +922,14 @@ export function TriqRadarApp() {
         }}
         onCancelPickLocation={() => setIsPickingLocation(false)}
         onUseGpsForReport={() => handleLocateGps(true)}
+        vehicleClass={vehicleClass}
+        onChangeVehicleClass={setVehicleClass}
+        tollEstimate={tollEstimate}
+        offlineRoutes={offlineRoutes}
+        isCurrentRouteSavedOffline={isCurrentRouteSavedOffline}
+        onSaveOfflineRoute={handleSaveOfflineRoute}
+        onLoadOfflineRoute={handleLoadOfflineRoute}
+        onDeleteOfflineRoute={handleDeleteOfflineRoute}
         dataMode={dataMode}
         onToggleDataMode={() =>
           setDataMode((prev) => (prev === "demo" ? "live" : "demo"))

@@ -146,6 +146,16 @@ export function buildCoPilotSpeechText(
       return `انتبه، منطقة مراقبة معتادة قدامك على ${dist} متر`;
     }
     switch (alert.hazard.reportType) {
+      case "tourelle":
+        return `انتبه، رادار توريل قدامك على ${dist} متر${speedPart}`;
+      case "autonomous":
+        return `انتبه، رادار مستقل قدامك على ${dist} متر${speedPart}`;
+      case "red_light":
+        return `انتبه، رادار الضو الحمر قدامك على ${dist} متر`;
+      case "unmarked_car":
+        return `انتبه، سيارة مدنية بالرادار قدامك على ${dist} متر${speedPart}`;
+      case "average_speed":
+        return `انتبه، منطقة مراقبة السرعة المتوسطة على ${dist} متر${speedPart}`;
       case "mobile_radar":
         return `انتبه، كاين رادار متنقل قدامك على ${dist} متر${speedPart}`;
       case "checkpoint":
@@ -168,6 +178,16 @@ export function buildCoPilotSpeechText(
     return `Attention, zone de contrôle fréquent à ${dist} mètres.`;
   }
   switch (alert.hazard.reportType) {
+    case "tourelle":
+      return `${urgentPrefix}Attention, radar tourelle double sens à ${dist} mètres.${limitPart}`;
+    case "autonomous":
+      return `${urgentPrefix}Attention, radar autonome à ${dist} mètres.${limitPart}`;
+    case "red_light":
+      return `Attention, radar feu rouge à ${dist} mètres.`;
+    case "unmarked_car":
+      return `${urgentPrefix}Attention, voiture banalisée signalée à ${dist} mètres.${limitPart}`;
+    case "average_speed":
+      return `${urgentPrefix}Entrée de zone radar tronçon à ${dist} mètres.${limitPart}`;
     case "mobile_radar":
       return `${urgentPrefix}Alerte radar mobile devant vous à ${dist} mètres.${limitPart}`;
     case "checkpoint":

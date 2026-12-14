@@ -5,7 +5,7 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.reports (
   id uuid primary key default gen_random_uuid(),
-  type text not null check (type in ('mobile_radar', 'checkpoint', 'traffic', 'hazard')),
+  type text not null,
   lat double precision not null,
   lng double precision not null,
   label text not null,
@@ -17,6 +17,21 @@ create table if not exists public.reports (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null
 );
+
+alter table public.reports drop constraint if exists reports_type_check;
+alter table public.reports
+  add constraint reports_type_check
+  check (type in (
+    'mobile_radar',
+    'tourelle',
+    'autonomous',
+    'red_light',
+    'unmarked_car',
+    'average_speed',
+    'checkpoint',
+    'traffic',
+    'hazard'
+  ));
 
 create index if not exists idx_reports_expires_at
   on public.reports (expires_at);

@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
+import { isValidLiveReportType } from "@/lib/reportTypes";
 import { getReportsRepository } from "@/lib/repositories/reportsRepository";
-import type { DataMode, LiveReportType } from "@/types/triq";
+import type { DataMode } from "@/types/triq";
 
-const VALID_TYPES = new Set<LiveReportType>([
-  "mobile_radar",
-  "checkpoint",
-  "traffic",
-  "hazard",
-]);
-
-function isValidReportType(value: unknown): value is LiveReportType {
-  return typeof value === "string" && VALID_TYPES.has(value as LiveReportType);
+function isValidReportType(value: unknown): value is import("@/types/triq").LiveReportType {
+  return isValidLiveReportType(value);
 }
 
 export async function GET(request: Request): Promise<NextResponse> {

@@ -8,7 +8,12 @@ import {
 import { getFixedRadarsFeed } from "@/lib/fixedRadarsService";
 import { haversineDistanceMeters, scanRouteHazards } from "@/lib/geo";
 import { searchMoroccoPlaces } from "@/lib/geocodeService";
-import { parseAndGeocodeReport } from "@/lib/reportParserService";
+import {
+  MAX_VOICE_AUDIO_BYTES,
+  parseAndGeocodeReport,
+  parseVoiceAndGeocodeReport,
+} from "@/lib/reportParserService";
+import { isValidLiveReportType } from "@/lib/reportTypes";
 import { getReportsRepository } from "@/lib/repositories/reportsRepository";
 import type { LatLng, LiveReport, LiveReportType } from "@/types/triq";
 
@@ -29,6 +34,13 @@ export interface TelegramLocation {
   longitude: number;
 }
 
+export interface TelegramVoice {
+  file_id: string;
+  duration?: number;
+  mime_type?: string;
+  file_size?: number;
+}
+
 export interface TelegramMessage {
   message_id: number;
   from?: TelegramUser;
@@ -36,6 +48,7 @@ export interface TelegramMessage {
   text?: string;
   caption?: string;
   location?: TelegramLocation;
+  voice?: TelegramVoice;
 }
 
 export interface TelegramCallbackQuery {
@@ -67,15 +80,13 @@ export interface TelegramWebhookResult {
   replyText?: string;
 }
 
-const VALID_TYPES = new Set<LiveReportType>([
-  "mobile_radar",
-  "checkpoint",
-  "traffic",
-  "hazard",
-]);
-
 const TYPE_LABELS: Record<LiveReportType, string> = {
   mobile_radar: "🚨 Radar Mobile / رادار متنقل",
+  tourelle: "🗼 Radar Tourelle (2 sens) / رادار توريل",
+  autonomous: "📡 Radar Autonome / رادار مستقل",
+  red_light: "🚦 Radar Feu Rouge / رادار الضو الحمر",
+  unmarked_car: "🚘 Voiture Banalisée / سيارة مدنية",
+  average_speed: "⏱ Radar Tronçon / رادار السرعة المتوسطة",
   checkpoint: "👮 Barrage Police / براج",
   traffic: "🚗 Embouteillage / ازدحام",
   hazard: "⚠️ Danger / خطر فـ الطريق",
@@ -456,7 +467,7 @@ export async function handleTelegramUpdate(
     if (parts.length === 3 && parts[0] === "triq_type") {
       const reportId = parts[1];
       const nextType = parts[2] as LiveReportType;
-      if (VALID_TYPES.has(nextType)) {
+      if (isValidLiveReportType(nextType)) {
         const updated = await repo.updateType(reportId, nextType);
         if (updated) {
           const replyText = buildConfirmationMessage(updated);
@@ -539,6 +550,137 @@ export async function handleTelegramUpdate(
       report,
       replyText,
     };
+  }
+
+  // 2b. Telegram Voice Note (.ogg) -> Gemini Multimodal Audio Transcription & Parser
+  if (message.voice) {
+    const voice = message.voice;
+    if (
+      (typeof voice.file_size === "number" &&
+        voice.file_size > MAX_VOICE_AUDIO_BYTES) ||
+      (typeof voice.duration === "number" && voice.duration > 35)
+    ) {
+      const tooLongText =
+        "🎙 Note vocale trop longue (max 30s / 4 Mo). / المقطع الصوتي طويل بزاف.";
+      await callTelegramApi(
+        "sendMessage",
+        { chat_id: chatId, text: tooLongText },
+        skipApi,
+      );
+      return { ok: true, action: "voice_too_large", replyText: tooLongText };
+    }
+
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    if (!token) {
+      return { ok: true, action: "voice_missing_bot_token" };
+    }
+
+    try {
+      const metaRes = await fetch(
+        `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(voice.file_id)}`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      if (!metaRes.ok) {
+        return { ok: true, action: "voice_download_failed" };
+      }
+      const metaJson = (await metaRes.json()) as {
+        ok?: boolean;
+        result?: { file_path?: string };
+      };
+      const filePath = metaJson.result?.file_path;
+      if (!metaJson.ok || !filePath) {
+        return { ok: true, action: "voice_download_failed" };
+      }
+
+      const audioRes = await fetch(
+        `https://api.telegram.org/file/bot${token}/${filePath}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      if (!audioRes.ok) {
+        return { ok: true, action: "voice_download_failed" };
+      }
+      const buf = Buffer.from(await audioRes.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > MAX_VOICE_AUDIO_BYTES) {
+        return { ok: true, action: "voice_too_large" };
+      }
+
+      const { parsed, transcript, geocodedResults } =
+        await parseVoiceAndGeocodeReport({
+          audioBase64: buf.toString("base64"),
+          mimeType: voice.mime_type || "audio/ogg",
+        });
+
+      if (transcript && isQuestionIntent(transcript)) {
+        const liveReports = await repo.listActive("live");
+        const checkReply = await handleRoadCheckQuery(transcript, liveReports);
+        const replyText = `🎙 "${transcript}"\n\n${checkReply}`;
+        await callTelegramApi(
+          "sendMessage",
+          {
+            chat_id: chatId,
+            text: replyText,
+            disable_web_page_preview: true,
+          },
+          skipApi,
+        );
+        return {
+          ok: true,
+          action: "voice_road_check_replied",
+          replyText,
+        };
+      }
+
+      const matchedPlace = geocodedResults[0];
+      if (!matchedPlace) {
+        const notFoundText = `🎙 "${transcript}"\n\n${languageFallbackNotFound(parsed.locationQuery)}`;
+        await callTelegramApi(
+          "sendMessage",
+          { chat_id: chatId, text: notFoundText },
+          skipApi,
+        );
+        return {
+          ok: true,
+          action: "voice_location_not_found",
+          replyText: notFoundText,
+        };
+      }
+
+      const created = await repo.create({
+        type: parsed.type,
+        lat: matchedPlace.lat,
+        lng: matchedPlace.lng,
+        locationLabel: matchedPlace.shortName || parsed.locationQuery,
+        speedLimit: parsed.speedLimit,
+        note: parsed.note,
+        source: "telegram",
+      });
+
+      const replyText = `🎙 "${transcript}"\n\n${buildConfirmationMessage(created)}`;
+      await callTelegramApi(
+        "sendMessage",
+        {
+          chat_id: chatId,
+          text: replyText,
+          disable_web_page_preview: true,
+        },
+        skipApi,
+      );
+      return {
+        ok: true,
+        action: "voice_report_created",
+        report: created,
+        replyText,
+      };
+    } catch {
+      const failText =
+        "🎙 Impossible d'analyser cette note vocale pour le moment. Réessayez en texte ou localisation.";
+      await callTelegramApi(
+        "sendMessage",
+        { chat_id: chatId, text: failText },
+        skipApi,
+      );
+      return { ok: true, action: "voice_parse_failed", replyText: failText };
+    }
   }
 
   if (!text) {

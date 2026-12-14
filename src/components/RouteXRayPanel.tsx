@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowUpDown,
+  BookmarkCheck,
   Camera,
-  CarFront,
   ChevronDown,
   ChevronUp,
   Crosshair,
+  Download,
   Flame,
   Info,
   Loader2,
@@ -19,17 +19,22 @@ import {
   PanelLeftOpen,
   Radar,
   RotateCcw,
-  Shield,
   ThumbsUp,
+  Trash2,
 } from "lucide-react";
 import {
   DarijaQuickReportBox,
   type DarijaPreviewState,
 } from "@/components/DarijaQuickReportBox";
 import { LiveAlertsList } from "@/components/LiveAlertsList";
+import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import { findLocalMoroccoPlaces, ROUTE_PRESETS } from "@/data/moroccoPlaces";
 import { formatCountdown, formatDurationMinutes } from "@/lib/format";
 import type { Translations } from "@/lib/i18n";
+import { adjustSpeedLimitForVehicle } from "@/lib/moroccoFines";
+import type { RouteTollEstimate } from "@/lib/moroccoTolls";
+import type { OfflineSavedRoute } from "@/lib/offlineCache";
+import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type {
   DataMode,
   DetectedHazard,
@@ -39,6 +44,7 @@ import type {
   RouteOption,
   RoutePreset,
   RouteXRayResult,
+  VehicleClass,
 } from "@/types/triq";
 
 export type PanelTab = "xray" | "live" | "report";
@@ -188,16 +194,7 @@ function TimelineHazardIcon({ hazard }: { hazard: DetectedHazard }) {
   if (hazard.kind === "ambush_zone") {
     return <Flame className="h-3.5 w-3.5" strokeWidth={1.75} />;
   }
-  switch (hazard.reportType) {
-    case "mobile_radar":
-      return <Radar className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "checkpoint":
-      return <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "traffic":
-      return <CarFront className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    default:
-      return <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />;
-  }
+  return <ReportTypeIcon type={hazard.reportType ?? "hazard"} />;
 }
 
 function getHazardClasses(hazard: DetectedHazard) {
@@ -215,7 +212,7 @@ function getHazardClasses(hazard: DetectedHazard) {
       badge: "border-amber-500/25 bg-amber-500/10 text-amber-300",
     };
   }
-  if (hazard.reportType === "mobile_radar") {
+  if (hazard.reportType && isRadarEnforcementType(hazard.reportType)) {
     return {
       iconBox: "border-red-500/30 bg-red-500/15 text-red-400",
       railDot: "bg-red-500",
@@ -344,7 +341,9 @@ interface RouteXRayPanelProps {
   onSelectLiveReport: (report: LiveReport) => void;
   onVoteReport: (id: string, action: "confirm" | "gone") => Promise<void>;
   onParseDarija: (text: string) => Promise<void>;
+  onParseVoice: (audioBlob: Blob) => Promise<void>;
   parsingDarija: boolean;
+  parsingVoice: boolean;
   darijaPreview: DarijaPreviewState | null;
   onConfirmDarijaPreview: () => Promise<void>;
   onDismissDarijaPreview: () => void;
@@ -352,6 +351,14 @@ interface RouteXRayPanelProps {
   onStartPickLocation: () => void;
   onCancelPickLocation: () => void;
   onUseGpsForReport: () => void;
+  vehicleClass: VehicleClass;
+  onChangeVehicleClass: (vehicleClass: VehicleClass) => void;
+  tollEstimate: RouteTollEstimate | null;
+  offlineRoutes: OfflineSavedRoute[];
+  isCurrentRouteSavedOffline: boolean;
+  onSaveOfflineRoute: () => void;
+  onLoadOfflineRoute: (saved: OfflineSavedRoute) => void;
+  onDeleteOfflineRoute: (id: string) => void;
   dataMode: DataMode;
   onToggleDataMode: () => void;
   onResetDemo: () => void;
@@ -390,7 +397,9 @@ export function RouteXRayPanel({
   onSelectLiveReport,
   onVoteReport,
   onParseDarija,
+  onParseVoice,
   parsingDarija,
+  parsingVoice,
   darijaPreview,
   onConfirmDarijaPreview,
   onDismissDarijaPreview,
@@ -398,6 +407,14 @@ export function RouteXRayPanel({
   onStartPickLocation,
   onCancelPickLocation,
   onUseGpsForReport,
+  vehicleClass,
+  onChangeVehicleClass,
+  tollEstimate,
+  offlineRoutes,
+  isCurrentRouteSavedOffline,
+  onSaveOfflineRoute,
+  onLoadOfflineRoute,
+  onDeleteOfflineRoute,
   dataMode,
   onToggleDataMode,
   onResetDemo,
@@ -715,6 +732,63 @@ export function RouteXRayPanel({
                 </div>
               </div>
 
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.06] bg-zinc-950/75 p-1 text-[11px] font-medium">
+                {(["car", "moto", "truck"] as const).map((vc) => (
+                  <button
+                    key={vc}
+                    type="button"
+                    onClick={() => onChangeVehicleClass(vc)}
+                    className={`rounded-lg px-2 py-1 transition ${
+                      vehicleClass === vc
+                        ? "bg-zinc-800 text-zinc-100"
+                        : "text-zinc-500 hover:text-zinc-300"
+                    }`}
+                  >
+                    {t.vehicleClasses[vc]}
+                  </button>
+                ))}
+              </div>
+
+              {offlineRoutes.length > 0 && (
+                <div>
+                  <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                    {t.offlineSavedSection}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {offlineRoutes.map((saved) => (
+                      <div
+                        key={saved.id}
+                        className="inline-flex items-center overflow-hidden rounded-lg border border-white/10 bg-zinc-900/90 text-[11px]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onLoadOfflineRoute(saved)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-zinc-200 transition hover:bg-white/[0.06]"
+                        >
+                          <BookmarkCheck
+                            className="h-3 w-3 text-blue-400"
+                            strokeWidth={1.75}
+                          />
+                          <span>
+                            {language === "dar"
+                              ? saved.labelDar
+                              : saved.labelFr}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t.cancelBtn}
+                          onClick={() => onDeleteOfflineRoute(saved.id)}
+                          className="border-s border-white/[0.08] px-1.5 py-1 text-zinc-500 transition hover:bg-red-500/15 hover:text-red-300"
+                        >
+                          <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {routes.length > 1 && (
                 <div className="flex items-center gap-1.5 pt-0.5">
                   {routes.map((route, idx) => (
@@ -828,6 +902,55 @@ export function RouteXRayPanel({
                       </div>
                     </div>
                   </div>
+
+                  {/* ADM Toll Estimate & Save Route Offline Row */}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    {tollEstimate ? (
+                      <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-950/80 px-2.5 py-1 text-[11px]">
+                        <span className="text-zinc-400">
+                          {t.tollEstimateLabel}:
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="tabular-nums font-semibold text-zinc-100"
+                        >
+                          {tollEstimate.selectedClassDh} DH (
+                          {tollEstimate.selectedClassLabel})
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="tabular-nums text-[10px] text-zinc-500"
+                        >
+                          · Cl.1 {tollEstimate.totalClass1Dh} / Cl.2{" "}
+                          {tollEstimate.totalClass2Dh} / Cl.3{" "}
+                          {tollEstimate.totalClass3Dh}
+                        </span>
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={onSaveOfflineRoute}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                        isCurrentRouteSavedOffline
+                          ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                          : "border-white/10 bg-zinc-900 text-zinc-300 hover:border-white/20 hover:text-white"
+                      }`}
+                    >
+                      {isCurrentRouteSavedOffline ? (
+                        <BookmarkCheck className="h-3 w-3" strokeWidth={1.75} />
+                      ) : (
+                        <Download className="h-3 w-3" strokeWidth={1.75} />
+                      )}
+                      <span>
+                        {isCurrentRouteSavedOffline
+                          ? t.savedOfflineBtn
+                          : t.saveOfflineBtn}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-3.5">
@@ -881,14 +1004,23 @@ export function RouteXRayPanel({
                                   {t.kmPrefix} {hazard.kmMarker.toFixed(1)}
                                 </span>
                                 <div className="flex items-center gap-1">
-                                  {typeof hazard.speedLimit === "number" && (
-                                    <span
-                                      dir="ltr"
-                                      className="tabular-nums rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200"
-                                    >
-                                      {hazard.speedLimit} km/h
-                                    </span>
-                                  )}
+                                  {(() => {
+                                    const adjustedLimit =
+                                      adjustSpeedLimitForVehicle(
+                                        hazard.speedLimit,
+                                        vehicleClass,
+                                      );
+                                    return (
+                                      typeof adjustedLimit === "number" && (
+                                        <span
+                                          dir="ltr"
+                                          className="tabular-nums rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200"
+                                        >
+                                          {adjustedLimit} km/h
+                                        </span>
+                                      )
+                                    );
+                                  })()}
                                   {hazard.kind === "live_report" &&
                                     hazard.expiresAt && (
                                       <span className="tabular-nums rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -997,7 +1129,9 @@ export function RouteXRayPanel({
               t={t}
               language={language}
               onParseDarija={onParseDarija}
+              onParseVoice={onParseVoice}
               parsingDarija={parsingDarija}
+              parsingVoice={parsingVoice}
               darijaPreview={darijaPreview}
               onConfirmDarijaPreview={onConfirmDarijaPreview}
               onDismissDarijaPreview={onDismissDarijaPreview}

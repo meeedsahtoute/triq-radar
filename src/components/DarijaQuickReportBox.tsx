@@ -6,47 +6,18 @@ import {
   Loader2,
   MapPin,
   Mic,
-  MicOff,
   Send,
   Sparkles,
+  Square,
   X,
 } from "lucide-react";
 import type { Translations } from "@/lib/i18n";
+import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type {
   GeocodedPlace,
   Language,
   ParsedDarijaReport,
 } from "@/types/triq";
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  0: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionInstance {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
-
-interface WindowWithSpeech extends Window {
-  SpeechRecognition?: SpeechRecognitionCtor;
-  webkitSpeechRecognition?: SpeechRecognitionCtor;
-}
 
 export interface DarijaPreviewState {
   parsed: ParsedDarijaReport;
@@ -58,74 +29,151 @@ interface DarijaQuickReportBoxProps {
   t: Translations;
   language: Language;
   onParseDarija: (text: string) => Promise<void>;
+  onParseVoice?: (audioBlob: Blob) => Promise<void>;
   parsingDarija: boolean;
+  parsingVoice?: boolean;
   darijaPreview: DarijaPreviewState | null;
   onConfirmDarijaPreview: () => Promise<void>;
   onDismissDarijaPreview: () => void;
 }
 
+const MAX_RECORD_SECONDS = 30;
+
+function formatTimer(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function DarijaQuickReportBox({
   t,
-  language,
   onParseDarija,
+  onParseVoice,
   parsingDarija,
+  parsingVoice = false,
   darijaPreview,
   onConfirmDarijaPreview,
   onDismissDarijaPreview,
 }: DarijaQuickReportBoxProps) {
   const [text, setText] = useState("");
-  const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [publishingPreview, setPublishingPreview] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
-  const speechSupported = useSyncExternalStore(
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const recorderSupported = useSyncExternalStore(
     () => () => {},
     () =>
       typeof window !== "undefined" &&
-      Boolean(
-        (window as WindowWithSpeech).SpeechRecognition ||
-          (window as WindowWithSpeech).webkitSpeechRecognition,
-      ),
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== "undefined",
     () => false,
   );
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
-  function toggleVoice() {
-    if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
+  function stopRecordingCleanup() {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+    setRecording(false);
+  }
+
+  async function toggleVoiceRecording() {
+    setVoiceError(null);
+
+    if (recording) {
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        mediaRecorderRef.current.stop();
+      }
       return;
     }
-    const win = window as WindowWithSpeech;
-    const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Ctor) return;
 
-    const recognition = new Ctor();
-    recognition.lang = language === "dar" ? "ar-MA" : "fr-MA";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript ?? "";
-      if (transcript.trim()) {
-        setText(transcript.trim());
-        void onParseDarija(transcript.trim());
-      }
-    };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
-    recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
+    if (!recorderSupported || !onParseVoice) {
+      setVoiceError(t.voiceUnsupported);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const preferredMime = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg",
+      ].find((mime) => MediaRecorder.isTypeSupported(mime));
+
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          chunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const mimeType = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        stopRecordingCleanup();
+        if (blob.size > 0) {
+          void onParseVoice(blob);
+        }
+      };
+
+      setRecordSeconds(0);
+      setRecording(true);
+      recorder.start(250);
+
+      timerIntervalRef.current = setInterval(() => {
+        setRecordSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= MAX_RECORD_SECONDS && recorder.state !== "inactive") {
+            recorder.stop();
+          }
+          return next;
+        });
+      }, 1000);
+    } catch {
+      stopRecordingCleanup();
+      setVoiceError(t.voiceUnsupported);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || parsingDarija) return;
+    if (!text.trim() || parsingDarija || parsingVoice) return;
     await onParseDarija(text.trim());
   }
 
@@ -160,36 +208,53 @@ export function DarijaQuickReportBox({
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={
-              listening ? t.darijaListening : t.darijaBarPlaceholder
+              parsingVoice
+                ? t.voiceTranscribing
+                : recording
+                  ? t.darijaListening
+                  : t.darijaBarPlaceholder
             }
             className="w-full resize-none rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-500 transition focus:border-blue-500/60 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
 
         <div className="flex items-center gap-2">
-          {speechSupported && (
+          {recorderSupported && onParseVoice && (
             <button
               type="button"
-              onClick={toggleVoice}
-              title={t.darijaListening}
-              aria-label={t.darijaListening}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                listening
-                  ? "border-red-500/50 bg-red-500/15 text-red-400"
-                  : "border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/20 hover:text-zinc-100"
+              disabled={parsingVoice}
+              onClick={toggleVoiceRecording}
+              aria-label={recording ? t.voiceRecordStop : t.voiceRecordStart}
+              title={recording ? t.voiceRecordStop : t.voiceRecordStart}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50 ${
+                recording
+                  ? "border-red-500/50 bg-red-500/15 text-red-300"
+                  : "border-white/10 bg-zinc-900 text-zinc-300 hover:border-white/20 hover:text-zinc-100"
               }`}
             >
-              {listening ? (
-                <MicOff className="h-4 w-4" strokeWidth={1.75} />
+              {parsingVoice ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin text-blue-400"
+                  strokeWidth={1.75}
+                />
+              ) : recording ? (
+                <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
               ) : (
-                <Mic className="h-4 w-4" strokeWidth={1.75} />
+                <Mic className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
+              <span className="tabular-nums">
+                {parsingVoice
+                  ? t.voiceTranscribing
+                  : recording
+                    ? formatTimer(recordSeconds)
+                    : t.voiceRecordStart}
+              </span>
             </button>
           )}
 
           <button
             type="submit"
-            disabled={!text.trim() || parsingDarija}
+            disabled={!text.trim() || parsingDarija || parsingVoice}
             className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-3 text-[12px] font-medium text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-45 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
           >
             {parsingDarija ? (
@@ -200,16 +265,20 @@ export function DarijaQuickReportBox({
             <span>{t.darijaBarButton}</span>
           </button>
         </div>
+
+        {voiceError && (
+          <div className="text-[11px] text-amber-400">{voiceError}</div>
+        )}
       </form>
 
       {darijaPreview && (
         <div className="space-y-2.5 rounded-xl border border-white/12 bg-zinc-900/95 p-3">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
+            <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                    darijaPreview.parsed.type === "mobile_radar"
+                    isRadarEnforcementType(darijaPreview.parsed.type)
                       ? "border-red-500/30 bg-red-500/15 text-red-300"
                       : "border-amber-500/30 bg-amber-500/15 text-amber-300"
                   }`}
@@ -223,6 +292,15 @@ export function DarijaQuickReportBox({
                   {darijaPreview.usedAi ? "Gemini AI" : "Parser"}
                 </span>
               </div>
+
+              {darijaPreview.parsed.transcript && (
+                <div className="rounded-lg border border-white/[0.06] bg-zinc-950/80 px-2.5 py-1.5 text-[11px] text-zinc-300">
+                  <span className="text-zinc-500">
+                    {t.voiceTranscriptLabel}:{" "}
+                  </span>
+                  <span>&ldquo;{darijaPreview.parsed.transcript}&rdquo;</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5 text-[12px] font-medium text-zinc-100">
                 <MapPin

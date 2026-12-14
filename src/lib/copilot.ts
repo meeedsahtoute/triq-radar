@@ -3,6 +3,8 @@ import {
   haversineDistanceMeters,
   pointToPolylineStats,
 } from "@/lib/geo";
+import { adjustSpeedLimitForVehicle } from "@/lib/moroccoFines";
+import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type {
   AmbushZone,
   CoPilotAlertStage,
@@ -14,6 +16,7 @@ import type {
   LatLng,
   LiveReport,
   TimeOfDayFilter,
+  VehicleClass,
 } from "@/types/triq";
 
 export const EARLY_WARNING_METERS = 500;
@@ -78,6 +81,12 @@ export function buildCoPilotHazards({
     hazards.push({
       id: `fixed-${radar.id}`,
       kind: "fixed_radar",
+      radarKind: radar.radarKind,
+      bidirectional:
+        radar.bidirectional ??
+        (radar.radarKind === "tourelle" || radar.radarKind === "autonomous"),
+      bearingDeg: radar.bearingDeg,
+      segmentLengthMeters: radar.segmentLengthMeters,
       label: radar.name,
       lat: radar.lat,
       lng: radar.lng,
@@ -90,7 +99,7 @@ export function buildCoPilotHazards({
     if (report.goneVotes >= 3) continue;
     if (nowMs > 0 && report.expiresAt <= nowMs) continue;
     if (
-      report.type !== "mobile_radar" &&
+      !isRadarEnforcementType(report.type) &&
       report.type !== "checkpoint" &&
       report.type !== "hazard"
     ) {
@@ -100,6 +109,7 @@ export function buildCoPilotHazards({
       id: `live-${report.id}`,
       kind: "live_report",
       reportType: report.type,
+      bidirectional: true,
       label: report.locationLabel,
       lat: report.lat,
       lng: report.lng,
@@ -127,6 +137,7 @@ export interface EvaluateCoPilotStepInput {
   position: LatLng;
   headingDeg: number | null;
   speedKmh: number;
+  vehicleClass?: VehicleClass;
   hazards: CoPilotHazard[];
   routePolyline?: LatLng[];
   prevDistancesMeters: Record<string, number>;
@@ -155,6 +166,7 @@ export function evaluateCoPilotStep({
   position,
   headingDeg,
   speedKmh,
+  vehicleClass = "car",
   hazards,
   routePolyline,
   prevDistancesMeters,
@@ -261,6 +273,39 @@ export function evaluateCoPilotStep({
 
     if (!isAhead) continue;
 
+    // Skip one-way fixed cameras explicitly oriented in the opposite direction (> 105° delta)
+    // while preserving bidirectional tourelle / autonomous cameras and all live reports.
+    const isOneWayFixedCamera =
+      hazard.kind === "fixed_radar" &&
+      !hazard.bidirectional &&
+      hazard.radarKind !== "tourelle" &&
+      hazard.radarKind !== "autonomous" &&
+      typeof hazard.bearingDeg === "number";
+
+    if (
+      isOneWayFixedCamera &&
+      headingDeg !== null &&
+      speedKmh > MOVING_HEADING_THRESHOLD_KMH
+    ) {
+      const camOrientationDelta = smallestAngleDiffDegrees(
+        headingDeg,
+        hazard.bearingDeg as number,
+      );
+      if (camOrientationDelta > 105) {
+        continue;
+      }
+    }
+
+    const effectiveSpeedLimit = adjustSpeedLimitForVehicle(
+      hazard.speedLimit,
+      vehicleClass,
+    );
+    const hazardWithAdjustedLimit: CoPilotHazard =
+      typeof effectiveSpeedLimit === "number" &&
+      effectiveSpeedLimit !== hazard.speedLimit
+        ? { ...hazard, speedLimit: effectiveSpeedLimit }
+        : hazard;
+
     const stage: CoPilotAlertStage =
       distanceMeters <= IMMINENT_ALERT_METERS
         ? "imminent_150m"
@@ -269,10 +314,11 @@ export function evaluateCoPilotStep({
           : "none";
 
     const isOverspeed =
-      typeof hazard.speedLimit === "number" && speedKmh > hazard.speedLimit;
+      typeof effectiveSpeedLimit === "number" &&
+      speedKmh > effectiveSpeedLimit;
 
     approaching.push({
-      hazard,
+      hazard: hazardWithAdjustedLimit,
       distanceMeters: Math.round(distanceMeters),
       stage,
       isOverspeed,

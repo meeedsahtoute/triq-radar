@@ -16,7 +16,9 @@ import {
   buildCumulativeDistancesMeters,
   haversineDistanceMeters,
 } from "@/lib/geo";
+import { adjustSpeedLimitForVehicle } from "@/lib/moroccoFines";
 import type {
+  ActiveAverageSpeedZone,
   AmbushZone,
   CoPilotAudioMode,
   CoPilotClosestTelemetry,
@@ -28,6 +30,7 @@ import type {
   LiveReport,
   RouteOption,
   TimeOfDayFilter,
+  VehicleClass,
 } from "@/types/triq";
 
 export type SimSpeedMultiplier = 1 | 5 | 15;
@@ -39,6 +42,7 @@ export interface UseCoPilotOptions {
   activeRoute: RouteOption | null;
   timeFilter: TimeOfDayFilter;
   language: Language;
+  vehicleClass: VehicleClass;
   nowMs: number;
 }
 
@@ -89,6 +93,7 @@ export function useCoPilot({
   activeRoute,
   timeFilter,
   language,
+  vehicleClass,
   nowMs,
 }: UseCoPilotOptions) {
   const [isActive, setIsActive] = useState(false);
@@ -100,6 +105,7 @@ export function useCoPilot({
   const [simPaused, setSimPaused] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [includeAmbush, setIncludeAmbush] = useState(false);
+  const [visualFlashEnabled, setVisualFlashEnabled] = useState(true);
 
   const [driverPosition, setDriverPosition] = useState<LatLng | null>(null);
   const [driverHeading, setDriverHeading] = useState<number | null>(null);
@@ -108,6 +114,8 @@ export function useCoPilot({
     useState<CoPilotClosestTelemetry | null>(null);
   const [activeBannerAlert, setActiveBannerAlert] =
     useState<CoPilotHazardAlert | null>(null);
+  const [activeAverageSpeedZone, setActiveAverageSpeedZone] =
+    useState<ActiveAverageSpeedZone | null>(null);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [simProgressPct, setSimProgressPct] = useState<number>(0);
@@ -148,11 +156,21 @@ export function useCoPilot({
   const simDistanceRef = useRef<number>(0);
   const bannerExpiresAtRef = useRef<number>(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const tronconRef = useRef<{
+    hazardId: string;
+    label: string;
+    startedAtMs: number;
+    lastPos: LatLng;
+    distanceCoveredMeters: number;
+    segmentLengthMeters: number;
+    baseLimitKmh?: number;
+  } | null>(null);
 
   const liveParamsRef = useRef({
     hazards,
     routePolyline: activeRoute?.coordinates,
     language,
+    vehicleClass,
     audioMode,
     simSpeedMultiplier,
   });
@@ -162,10 +180,18 @@ export function useCoPilot({
       hazards,
       routePolyline: activeRoute?.coordinates,
       language,
+      vehicleClass,
       audioMode,
       simSpeedMultiplier,
     };
-  }, [hazards, activeRoute, language, audioMode, simSpeedMultiplier]);
+  }, [
+    hazards,
+    activeRoute,
+    language,
+    vehicleClass,
+    audioMode,
+    simSpeedMultiplier,
+  ]);
 
   const processTelemetrySample = useCallback(
     (
@@ -178,6 +204,7 @@ export function useCoPilot({
         hazards: currentHazards,
         routePolyline,
         language: currentLang,
+        vehicleClass: currentVehicle,
         audioMode: currentAudioMode,
       } = liveParamsRef.current;
 
@@ -185,6 +212,7 @@ export function useCoPilot({
         position,
         headingDeg,
         speedKmh,
+        vehicleClass: currentVehicle,
         hazards: currentHazards,
         routePolyline,
         prevDistancesMeters: prevDistancesRef.current,
@@ -223,6 +251,75 @@ export function useCoPilot({
         bannerExpiresAtRef.current = sampleTimeMs + 4000;
       } else if (sampleTimeMs > bannerExpiresAtRef.current) {
         setActiveBannerAlert(null);
+      }
+
+      // Average Speed Zone (Radar Troncon) live rolling tracker
+      const activeTroncon = tronconRef.current;
+      if (activeTroncon) {
+        const stepMeters = haversineDistanceMeters(activeTroncon.lastPos, position);
+        activeTroncon.distanceCoveredMeters += stepMeters;
+        activeTroncon.lastPos = position;
+
+        if (activeTroncon.distanceCoveredMeters >= activeTroncon.segmentLengthMeters) {
+          tronconRef.current = null;
+          setActiveAverageSpeedZone(null);
+        } else {
+          const elapsedSec = Math.max(
+            1,
+            (sampleTimeMs - activeTroncon.startedAtMs) / 1000,
+          );
+          const avgSpeedKmh = Math.round(
+            (activeTroncon.distanceCoveredMeters / elapsedSec) * 3.6,
+          );
+          const effectiveLimit = adjustSpeedLimitForVehicle(
+            activeTroncon.baseLimitKmh,
+            currentVehicle,
+          );
+          setActiveAverageSpeedZone({
+            hazardId: activeTroncon.hazardId,
+            label: activeTroncon.label,
+            averageSpeedKmh: avgSpeedKmh,
+            effectiveLimitKmh: effectiveLimit,
+            distanceCoveredMeters: Math.round(activeTroncon.distanceCoveredMeters),
+            distanceRemainingMeters: Math.max(
+              0,
+              Math.round(
+                activeTroncon.segmentLengthMeters -
+                  activeTroncon.distanceCoveredMeters,
+              ),
+            ),
+            isOverspeed:
+              typeof effectiveLimit === "number" && avgSpeedKmh > effectiveLimit,
+          });
+        }
+      } else {
+        const entering = evalResult.closestHazard;
+        if (
+          entering &&
+          entering.distanceMeters <= 200 &&
+          (entering.hazard.reportType === "average_speed" ||
+            entering.hazard.radarKind === "average_speed")
+        ) {
+          const segLen = entering.hazard.segmentLengthMeters ?? 5000;
+          tronconRef.current = {
+            hazardId: entering.hazard.id,
+            label: entering.hazard.label,
+            startedAtMs: sampleTimeMs,
+            lastPos: position,
+            distanceCoveredMeters: 0,
+            segmentLengthMeters: segLen,
+            baseLimitKmh: entering.hazard.speedLimit,
+          };
+          setActiveAverageSpeedZone({
+            hazardId: entering.hazard.id,
+            label: entering.hazard.label,
+            averageSpeedKmh: Math.round(speedKmh),
+            effectiveLimitKmh: entering.hazard.speedLimit,
+            distanceCoveredMeters: 0,
+            distanceRemainingMeters: segLen,
+            isOverspeed: entering.isOverspeed,
+          });
+        }
       }
     },
     [],
@@ -407,10 +504,12 @@ export function useCoPilot({
     cooldownsRef.current = {};
     prevDistancesRef.current = {};
     prevGpsSampleRef.current = null;
+    tronconRef.current = null;
     simDistanceRef.current = 0;
     bannerExpiresAtRef.current = 0;
     setClosestHazard(null);
     setActiveBannerAlert(null);
+    setActiveAverageSpeedZone(null);
     setSimProgressPct(0);
     setGpsError(null);
   }, []);
@@ -518,11 +617,14 @@ export function useCoPilot({
     setAutoFollow,
     includeAmbush,
     setIncludeAmbush,
+    visualFlashEnabled,
+    setVisualFlashEnabled,
     driverPosition,
     driverHeading,
     driverSpeedKmh,
     closestHazard,
     activeBannerAlert,
+    activeAverageSpeedZone,
     wakeLockActive,
     gpsError,
     simProgressPct,

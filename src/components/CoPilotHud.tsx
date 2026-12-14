@@ -1,31 +1,37 @@
 "use client";
 
 import {
-  AlertTriangle,
   Bell,
   Camera,
-  CarFront,
   Compass,
+  ExternalLink,
   Flame,
+  Gauge,
   Navigation,
   Pause,
   Play,
-  Radar,
-  Shield,
   Sun,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from "lucide-react";
+import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import type { SimSpeedMultiplier } from "@/hooks/useCoPilot";
 import type { Translations } from "@/lib/i18n";
+import {
+  calculateMoroccoOverspeedPenalty,
+  NARSA_PORTAL_URL,
+} from "@/lib/moroccoFines";
 import type {
+  ActiveAverageSpeedZone,
   CoPilotAudioMode,
   CoPilotClosestTelemetry,
   CoPilotDriveMode,
   CoPilotHazard,
   CoPilotHazardAlert,
   Language,
+  VehicleClass,
 } from "@/types/triq";
 
 interface CoPilotHudProps {
@@ -33,6 +39,8 @@ interface CoPilotHudProps {
   mode: CoPilotDriveMode;
   audioMode: CoPilotAudioMode;
   onChangeAudioMode: (mode: CoPilotAudioMode) => void;
+  vehicleClass: VehicleClass;
+  onChangeVehicleClass: (vehicleClass: VehicleClass) => void;
   simSpeedMultiplier: SimSpeedMultiplier;
   onChangeSimSpeedMultiplier: (mult: SimSpeedMultiplier) => void;
   simPaused: boolean;
@@ -41,9 +49,12 @@ interface CoPilotHudProps {
   onToggleAutoFollow: () => void;
   includeAmbush: boolean;
   onToggleIncludeAmbush: () => void;
+  visualFlashEnabled: boolean;
+  onToggleVisualFlash: () => void;
   driverSpeedKmh: number;
   closestHazard: CoPilotClosestTelemetry | null;
   activeBannerAlert: CoPilotHazardAlert | null;
+  activeAverageSpeedZone: ActiveAverageSpeedZone | null;
   wakeLockActive: boolean;
   gpsError: string | null;
   simProgressPct: number;
@@ -62,16 +73,12 @@ function CoPilotHazardIcon({ hazard }: { hazard: CoPilotHazard }) {
   if (hazard.kind === "ambush_zone") {
     return <Flame className="h-4 w-4" strokeWidth={1.75} />;
   }
-  switch (hazard.reportType) {
-    case "mobile_radar":
-      return <Radar className="h-4 w-4" strokeWidth={1.75} />;
-    case "checkpoint":
-      return <Shield className="h-4 w-4" strokeWidth={1.75} />;
-    case "traffic":
-      return <CarFront className="h-4 w-4" strokeWidth={1.75} />;
-    default:
-      return <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />;
-  }
+  return (
+    <ReportTypeIcon
+      type={hazard.reportType ?? "hazard"}
+      className="h-4 w-4"
+    />
+  );
 }
 
 export function CoPilotHud({
@@ -79,6 +86,8 @@ export function CoPilotHud({
   mode,
   audioMode,
   onChangeAudioMode,
+  vehicleClass,
+  onChangeVehicleClass,
   simSpeedMultiplier,
   onChangeSimSpeedMultiplier,
   simPaused,
@@ -87,9 +96,12 @@ export function CoPilotHud({
   onToggleAutoFollow,
   includeAmbush,
   onToggleIncludeAmbush,
+  visualFlashEnabled,
+  onToggleVisualFlash,
   driverSpeedKmh,
   closestHazard,
   activeBannerAlert,
+  activeAverageSpeedZone,
   wakeLockActive,
   gpsError,
   simProgressPct,
@@ -103,12 +115,20 @@ export function CoPilotHud({
   if (!isActive) return null;
 
   const displayedSpeedLimit =
-    activeBannerAlert?.hazard.speedLimit ?? closestHazard?.hazard.speedLimit;
+    activeBannerAlert?.hazard.speedLimit ??
+    closestHazard?.hazard.speedLimit ??
+    activeAverageSpeedZone?.effectiveLimitKmh;
+
   const isOverspeed =
     activeBannerAlert?.isOverspeed ||
     closestHazard?.isOverspeed ||
     (typeof displayedSpeedLimit === "number" &&
       driverSpeedKmh > displayedSpeedLimit + 3);
+
+  const fineEstimate =
+    isOverspeed && typeof displayedSpeedLimit === "number"
+      ? calculateMoroccoOverspeedPenalty(driverSpeedKmh, displayedSpeedLimit)
+      : null;
 
   const bannerIsImminent =
     activeBannerAlert?.stage === "imminent_150m" ||
@@ -137,7 +157,7 @@ export function CoPilotHud({
     <section
       dir={language === "dar" ? "rtl" : "ltr"}
       aria-label={t.copilotTitle}
-      className="pointer-events-auto fixed inset-x-3 top-[64px] z-[880] md:inset-x-auto md:end-4 md:top-16 md:w-[336px]"
+      className="pointer-events-auto fixed inset-x-3 top-[64px] z-[880] md:inset-x-auto md:end-4 md:top-16 md:w-[348px]"
     >
       <div className="overflow-hidden rounded-2xl border border-white/12 bg-[#111114]/95 shadow-2xl backdrop-blur-xl">
         {/* Header Bar */}
@@ -227,6 +247,37 @@ export function CoPilotHud({
           </div>
         )}
 
+        {/* Active Average Speed Zone (Radar Troncon) */}
+        {activeAverageSpeedZone && (
+          <div
+            className={`flex items-center justify-between gap-2 border-b px-3.5 py-2 text-[11px] ${
+              activeAverageSpeedZone.isOverspeed
+                ? "border-red-500/35 bg-red-500/12 text-red-200"
+                : "border-blue-500/25 bg-blue-500/10 text-blue-200"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <Gauge className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <div className="min-w-0">
+                <div className="truncate font-medium">
+                  {t.copilotAverageZoneLabel} · {activeAverageSpeedZone.label}
+                </div>
+                <div dir="ltr" className="tabular-nums text-[10px] opacity-80">
+                  {activeAverageSpeedZone.distanceRemainingMeters} m{" "}
+                  {t.copilotRemainingSuffix}
+                </div>
+              </div>
+            </div>
+            <div dir="ltr" className="tabular-nums shrink-0 font-semibold">
+              {activeAverageSpeedZone.averageSpeedKmh}
+              {typeof activeAverageSpeedZone.effectiveLimitKmh === "number"
+                ? ` / ${activeAverageSpeedZone.effectiveLimitKmh}`
+                : ""}{" "}
+              km/h
+            </div>
+          </div>
+        )}
+
         {/* Speedometer & Next Hazard Telemetry */}
         <div className="flex items-center justify-between gap-3 px-3.5 py-3">
           <div className="flex items-center gap-3">
@@ -281,7 +332,32 @@ export function CoPilotHud({
           </div>
         </div>
 
-        {/* GPS Status Warning (if any) */}
+        {/* Code 52-05 Fine & Points Risk Pill when Overspeeding */}
+        {fineEstimate && (
+          <div className="mx-3.5 mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/12 px-2.5 py-1.5 text-[11px]">
+            <div className="min-w-0">
+              <span className="font-semibold text-red-300">
+                {t.fineEstimateLabel}:{" "}
+              </span>
+              <span className="tabular-nums text-red-100">
+                {language === "dar"
+                  ? fineEstimate.labelDar
+                  : fineEstimate.labelFr}
+              </span>
+            </div>
+            <a
+              href={NARSA_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t.narsaPortalLink}
+              className="shrink-0 text-red-300 hover:text-white"
+            >
+              <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </a>
+          </div>
+        )}
+
+        {/* GPS Status Warning */}
         {mode === "gps" && gpsStatusText && (
           <div className="mx-3.5 mb-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
             {gpsStatusText}
@@ -290,6 +366,24 @@ export function CoPilotHud({
 
         {/* Controls Footer */}
         <div className="space-y-2 border-t border-white/[0.06] bg-zinc-950/55 px-3.5 py-2.5">
+          {/* Vehicle Class Segmented Selector */}
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 p-0.5 text-[10px] font-medium">
+            {(["car", "moto", "truck"] as const).map((vc) => (
+              <button
+                key={vc}
+                type="button"
+                onClick={() => onChangeVehicleClass(vc)}
+                className={`rounded-md px-2 py-1 transition ${
+                  vehicleClass === vc
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                {t.vehicleClasses[vc]}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex rounded-lg border border-white/[0.08] bg-zinc-900 p-0.5 text-[11px]">
               <button
@@ -368,18 +462,24 @@ export function CoPilotHud({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[11px]">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={cycleAudioMode}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-200 transition hover:bg-zinc-800"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-200 transition hover:bg-zinc-800"
               >
                 {audioMode === "voice_and_chime" ? (
-                  <Volume2 className="h-3 w-3 text-blue-400" strokeWidth={1.75} />
+                  <Volume2
+                    className="h-3 w-3 text-blue-400"
+                    strokeWidth={1.75}
+                  />
                 ) : audioMode === "chime_only" ? (
                   <Bell className="h-3 w-3 text-amber-400" strokeWidth={1.75} />
                 ) : (
-                  <VolumeX className="h-3 w-3 text-zinc-500" strokeWidth={1.75} />
+                  <VolumeX
+                    className="h-3 w-3 text-zinc-500"
+                    strokeWidth={1.75}
+                  />
                 )}
                 <span>{t.copilotAudioModes[audioMode]}</span>
               </button>
@@ -396,8 +496,20 @@ export function CoPilotHud({
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                onClick={onToggleVisualFlash}
+                className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
+                  visualFlashEnabled
+                    ? "border-red-500/35 bg-red-500/12 text-red-300"
+                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <Zap className="h-2.5 w-2.5" strokeWidth={1.75} />
+                <span>{t.copilotVisualFlash}</span>
+              </button>
+              <button
+                type="button"
                 onClick={onToggleAutoFollow}
-                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                className={`rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
                   autoFollow
                     ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
                     : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
@@ -408,7 +520,7 @@ export function CoPilotHud({
               <button
                 type="button"
                 onClick={onToggleIncludeAmbush}
-                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                className={`rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
                   includeAmbush
                     ? "border-amber-500/35 bg-amber-500/12 text-amber-300"
                     : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"

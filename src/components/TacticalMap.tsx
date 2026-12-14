@@ -5,18 +5,17 @@ import L from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  AlertTriangle,
   Camera,
-  CarFront,
   Clock,
   Flame,
-  Radar,
-  Shield,
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
+import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import { formatCountdown, formatTimeAgo } from "@/lib/format";
 import type { Translations } from "@/lib/i18n";
+import { adjustSpeedLimitForVehicle } from "@/lib/moroccoFines";
+import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type {
   AmbushZone,
   BasemapStyle,
@@ -28,6 +27,7 @@ import type {
   RadarVerificationStatus,
   RouteOption,
   TimeOfDayFilter,
+  VehicleClass,
 } from "@/types/triq";
 
 export type SelectedPopupTarget =
@@ -73,6 +73,7 @@ interface TacticalMapProps {
   coPilotHeading?: number | null;
   coPilotAutoFollow?: boolean;
   skipInitialRouteFit?: boolean;
+  vehicleClass?: VehicleClass;
   onVoteReport: (id: string, action: "confirm" | "gone") => Promise<void>;
   nowMs: number;
   t: Translations;
@@ -109,6 +110,26 @@ const LIVE_ICON_META: Record<
   mobile_radar: {
     bg: "#ef4444",
     glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>`,
+  },
+  tourelle: {
+    bg: "#dc2626",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>`,
+  },
+  autonomous: {
+    bg: "#dc2626",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>`,
+  },
+  red_light: {
+    bg: "#ef4444",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.3 6.2 2.7-3 2.7 3"/><path d="M5 17h14"/><path d="M6.2 17 8.5 7h7l2.3 10"/></svg>`,
+  },
+  unmarked_car: {
+    bg: "#b91c1c",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>`,
+  },
+  average_speed: {
+    bg: "#dc2626",
+    glyph: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
   },
   checkpoint: {
     bg: "#d97706",
@@ -209,18 +230,6 @@ function createDriverIcon(headingDeg: number | null): L.DivIcon {
   });
 }
 
-function LiveReportPopupGlyph({ type }: { type: LiveReport["type"] }) {
-  switch (type) {
-    case "mobile_radar":
-      return <Radar className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "checkpoint":
-      return <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "traffic":
-      return <CarFront className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "hazard":
-      return <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />;
-  }
-}
 
 export function TacticalMap({
   basemap,
@@ -247,6 +256,7 @@ export function TacticalMap({
   coPilotHeading = null,
   coPilotAutoFollow = true,
   skipInitialRouteFit = false,
+  vehicleClass = "car",
   onVoteReport,
   nowMs,
   t,
@@ -505,9 +515,13 @@ export function TacticalMap({
     if (!showFixed) return;
 
     for (const radar of fixedRadars) {
+      const effectiveSpeed = adjustSpeedLimitForVehicle(
+        radar.speedLimit,
+        vehicleClass,
+      );
       const marker = L.marker([radar.lat, radar.lng], {
         icon: createFixedRadarIcon(
-          radar.speedLimit,
+          effectiveSpeed,
           radar.verificationStatus ??
             (radar.source === "osm" ? "osm_verified" : "community_estimate"),
         ),
@@ -522,7 +536,7 @@ export function TacticalMap({
       });
       marker.addTo(group);
     }
-  }, [fixedRadars, showFixed]);
+  }, [fixedRadars, showFixed, vehicleClass]);
 
   // Render Live Reports
   useEffect(() => {
@@ -734,14 +748,22 @@ export function TacticalMap({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                  {typeof resolvedPopupData.radar.speedLimit === "number" && (
-                    <span
-                      dir="ltr"
-                      className="tabular-nums rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100"
-                    >
-                      {resolvedPopupData.radar.speedLimit} km/h
-                    </span>
-                  )}
+                  {(() => {
+                    const effectiveSpeed = adjustSpeedLimitForVehicle(
+                      resolvedPopupData.radar.speedLimit,
+                      vehicleClass,
+                    );
+                    return (
+                      typeof effectiveSpeed === "number" && (
+                        <span
+                          dir="ltr"
+                          className="tabular-nums rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100"
+                        >
+                          {effectiveSpeed} km/h
+                        </span>
+                      )
+                    );
+                  })()}
                   {(() => {
                     const isOsmVerified =
                       resolvedPopupData.radar.verificationStatus ===
@@ -822,18 +844,18 @@ export function TacticalMap({
                 <div className="flex items-start gap-2.5 pr-4">
                   <div
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
-                      resolvedPopupData.report.type === "mobile_radar"
+                      isRadarEnforcementType(resolvedPopupData.report.type)
                         ? "border-red-500/30 bg-red-500/15 text-red-400"
                         : "border-amber-500/30 bg-amber-500/15 text-amber-400"
                     }`}
                   >
-                    <LiveReportPopupGlyph type={resolvedPopupData.report.type} />
+                    <ReportTypeIcon type={resolvedPopupData.report.type} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`text-[10px] font-semibold uppercase tracking-wider ${
-                          resolvedPopupData.report.type === "mobile_radar"
+                          isRadarEnforcementType(resolvedPopupData.report.type)
                             ? "text-red-400"
                             : "text-amber-400"
                         }`}

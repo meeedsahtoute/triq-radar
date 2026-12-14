@@ -1,4 +1,10 @@
-import type { Language, LiveReportType, RiskLevel, TimeOfDayFilter } from "@/types/triq";
+import type {
+  Language,
+  LiveReportType,
+  RiskLevel,
+  TimeOfDayFilter,
+  VehicleClass,
+} from "@/types/triq";
 
 export interface Translations {
   appName: string;
@@ -109,6 +115,23 @@ export interface Translations {
   quickReportSectionTitle: string;
   mapDropSectionTitle: string;
   viaTelegramTag: string;
+  vehicleClasses: Record<VehicleClass, string>;
+  voiceRecordStart: string;
+  voiceRecordStop: string;
+  voiceTranscribing: string;
+  voiceTranscriptLabel: string;
+  voiceUnsupported: string;
+  tollEstimateLabel: string;
+  tollIndicativeNote: string;
+  saveOfflineBtn: string;
+  savedOfflineBtn: string;
+  offlineSavedSection: string;
+  offlineLoadedToast: string;
+  narsaPortalLink: string;
+  fineEstimateLabel: string;
+  copilotVisualFlash: string;
+  copilotAverageZoneLabel: string;
+  copilotRemainingSuffix: string;
 }
 
 export const I18N: Record<Language, Translations> = {
@@ -169,6 +192,11 @@ export const I18N: Record<Language, Translations> = {
     reportNotePlaceholder: "Ex: Contrôle jumelles après le rond-point...",
     alertTypes: {
       mobile_radar: "Radar Mobile / Laser",
+      tourelle: "Radar Tourelle (2 sens)",
+      autonomous: "Radar Autonome (PoliScan)",
+      red_light: "Radar Feu Rouge",
+      unmarked_car: "Voiture Banalisée",
+      average_speed: "Radar Tronçon",
       checkpoint: "Barrage Police / Gendarmerie",
       traffic: "Embouteillage",
       hazard: "Danger / Accident",
@@ -249,6 +277,27 @@ export const I18N: Record<Language, Translations> = {
     quickReportSectionTitle: "Signalement rapide (Darija / Français)",
     mapDropSectionTitle: "Placer un repère précis",
     viaTelegramTag: "via Telegram",
+    vehicleClasses: {
+      car: "Voiture",
+      moto: "Moto",
+      truck: "Camion",
+    },
+    voiceRecordStart: "Note vocale",
+    voiceRecordStop: "Arrêter",
+    voiceTranscribing: "Transcription audio...",
+    voiceTranscriptLabel: "Transcription",
+    voiceUnsupported: "Micro indisponible",
+    tollEstimateLabel: "Péage ADM estimé",
+    tollIndicativeNote: "Tarif indicatif ADM",
+    saveOfflineBtn: "Sauvegarder hors ligne",
+    savedOfflineBtn: "Hors ligne prêt",
+    offlineSavedSection: "Trajets hors ligne",
+    offlineLoadedToast: "Trajet hors ligne chargé",
+    narsaPortalLink: "Portail Infractions NARSA",
+    fineEstimateLabel: "Code 52-05",
+    copilotVisualFlash: "Flash écran",
+    copilotAverageZoneLabel: "Zone Tronçon",
+    copilotRemainingSuffix: "restants",
   },
   dar: {
     appName: "TriqRadar",
@@ -306,6 +355,11 @@ export const I18N: Record<Language, Translations> = {
     reportNotePlaceholder: "مثلا: كاين رادار ليزر مورا الروند بوان...",
     alertTypes: {
       mobile_radar: "رادار متنقل / ليزر",
+      tourelle: "رادار توريل (2 اتجاهات)",
+      autonomous: "رادار مستقل (PoliScan)",
+      red_light: "رادار الضو الحمر",
+      unmarked_car: "سيارة مدنية بالرادار",
+      average_speed: "رادار السرعة المتوسطة",
       checkpoint: "براج (بوليس / جدارمية)",
       traffic: "ازدحام / زحمة",
       hazard: "خطر فـ الطريق / كسيدة",
@@ -386,5 +440,26 @@ export const I18N: Record<Language, Translations> = {
     quickReportSectionTitle: "تبليغ سريع (دارجة / فرنسية)",
     mapDropSectionTitle: "تحديد نقطة مباشرة",
     viaTelegramTag: "via Telegram",
+    vehicleClasses: {
+      car: "سيارة",
+      moto: "موطور",
+      truck: "كاميو",
+    },
+    voiceRecordStart: "تسجيل صوتي",
+    voiceRecordStop: "وقف",
+    voiceTranscribing: "جاري تحليل الصوت...",
+    voiceTranscriptLabel: "الكلام المسجل",
+    voiceUnsupported: "الميكرو ما خدامش",
+    tollEstimateLabel: "أداء الطريق السيار (تقدير)",
+    tollIndicativeNote: "تقدير تعريفة ADM",
+    saveOfflineBtn: "حفظ المسار بلا أنترنيت",
+    savedOfflineBtn: "محفوظ بلا أنترنيت",
+    offlineSavedSection: "مسارات بلا أنترنيت",
+    offlineLoadedToast: "تم فتح المسار المحفوظ",
+    narsaPortalLink: "بوابة مخالفات السير NARSA",
+    fineEstimateLabel: "قانون السير 52-05",
+    copilotVisualFlash: "ومضة تنبيه",
+    copilotAverageZoneLabel: "مراقبة السرعة المتوسطة",
+    copilotRemainingSuffix: "متبقي",
   },
 };

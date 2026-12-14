@@ -1,7 +1,16 @@
 "use client";
 
-import { Camera, Database, Flame, Radar, ShieldCheck, X } from "lucide-react";
+import {
+  Camera,
+  Database,
+  ExternalLink,
+  Flame,
+  Radar,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import type { Translations } from "@/lib/i18n";
+import { NARSA_PORTAL_URL } from "@/lib/moroccoFines";
 import type { Language } from "@/types/triq";
 
 interface InfoModalProps {
@@ -117,6 +126,21 @@ export function InfoModal({
               <p className="mt-1">{t.architectureNote}</p>
             </div>
           </div>
+
+          <a
+            href={NARSA_PORTAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-900/80 px-3.5 py-2.5 text-[12px] font-medium text-zinc-200 transition hover:border-blue-500/40 hover:bg-zinc-900"
+          >
+            <span>
+              {t.narsaPortalLink} · {t.fineEstimateLabel}
+            </span>
+            <ExternalLink
+              className="h-3.5 w-3.5 text-blue-400"
+              strokeWidth={1.75}
+            />
+          </a>
         </div>
       </div>
     </div>

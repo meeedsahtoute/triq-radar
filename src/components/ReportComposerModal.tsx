@@ -1,17 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import {
-  AlertTriangle,
-  CarFront,
-  Loader2,
-  MapPin,
-  Radar,
-  Send,
-  Shield,
-  X,
-} from "lucide-react";
+import { Loader2, MapPin, Send, X } from "lucide-react";
+import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import type { Translations } from "@/lib/i18n";
+import { isRadarEnforcementType, LIVE_REPORT_TYPES } from "@/lib/reportTypes";
 import type { Language, LatLng, LiveReportType } from "@/types/triq";
 
 interface ReportComposerModalProps {
@@ -31,19 +24,6 @@ interface ReportComposerModalProps {
 }
 
 const SPEED_OPTIONS = [60, 80, 100, 120] as const;
-
-function AlertChoiceGlyph({ type }: { type: LiveReportType }) {
-  switch (type) {
-    case "mobile_radar":
-      return <Radar className="h-4 w-4" strokeWidth={1.75} />;
-    case "checkpoint":
-      return <Shield className="h-4 w-4" strokeWidth={1.75} />;
-    case "traffic":
-      return <CarFront className="h-4 w-4" strokeWidth={1.75} />;
-    case "hazard":
-      return <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />;
-  }
-}
 
 export function ReportComposerModal({
   open,
@@ -88,7 +68,7 @@ export function ReportComposerModal({
     <div className="fixed inset-0 z-[1000] flex items-end justify-center bg-black/65 p-3 backdrop-blur-sm sm:items-center">
       <div
         dir={language === "dar" ? "rtl" : "ltr"}
-        className="w-full max-w-md rounded-2xl border border-white/12 bg-[#111114] p-4 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/12 bg-[#111114] p-4 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
           <div className="flex items-center gap-2">
@@ -108,18 +88,16 @@ export function ReportComposerModal({
         </div>
 
         <form onSubmit={handleFormSubmit} className="mt-3.5 space-y-3.5">
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              ["mobile_radar", "checkpoint", "traffic", "hazard"] as const
-            ).map((kind) => {
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {LIVE_REPORT_TYPES.map((kind) => {
               const selected = type === kind;
-              const isDanger = kind === "mobile_radar";
+              const isDanger = isRadarEnforcementType(kind);
               return (
                 <button
                   key={kind}
                   type="button"
                   onClick={() => setType(kind)}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-start text-[12px] font-medium transition ${
+                  className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-start text-[11px] font-medium transition ${
                     selected
                       ? isDanger
                         ? "border-red-500/45 bg-red-500/12 text-red-200"
@@ -128,17 +106,19 @@ export function ReportComposerModal({
                   }`}
                 >
                   <span
-                    className={
+                    className={`shrink-0 ${
                       selected
                         ? isDanger
                           ? "text-red-400"
                           : "text-amber-400"
                         : "text-zinc-400"
-                    }
+                    }`}
                   >
-                    <AlertChoiceGlyph type={kind} />
+                    <ReportTypeIcon type={kind} className="h-3.5 w-3.5" />
                   </span>
-                  <span className="truncate">{t.alertTypes[kind]}</span>
+                  <span className="line-clamp-2 leading-tight">
+                    {t.alertTypes[kind]}
+                  </span>
                 </button>
               );
             })}
@@ -149,7 +129,10 @@ export function ReportComposerModal({
               <label htmlFor="report-location-label">
                 {t.reportLocationLabel}
               </label>
-              <span className="font-mono tabular-nums text-[10px] text-zinc-500">
+              <span
+                dir="ltr"
+                className="font-mono tabular-nums text-[10px] text-zinc-500"
+              >
                 {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
               </span>
             </div>
@@ -174,9 +157,8 @@ export function ReportComposerModal({
                   <button
                     key={limit}
                     type="button"
-                    onClick={() =>
-                      setSpeedLimit(active ? undefined : limit)
-                    }
+                    dir="ltr"
+                    onClick={() => setSpeedLimit(active ? undefined : limit)}
                     className={`tabular-nums rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                       active
                         ? "border-blue-500/45 bg-blue-500/15 text-blue-300"

@@ -9,6 +9,53 @@ interface KeywordRule {
 
 const KEYWORD_RULES: KeywordRule[] = [
   {
+    type: "tourelle",
+    weight: 3.4,
+    patterns: [/\btourelle\b/i, /\b2\s*sens\b/i, /توريل/u, /جوج\s*اتجاهات/u],
+  },
+  {
+    type: "autonomous",
+    weight: 3.4,
+    patterns: [
+      /\bautonome\b/i,
+      /\bpoliscan\b/i,
+      /\bvitronic\b/i,
+      /\bremorque\b/i,
+      /مستقل/u,
+    ],
+  },
+  {
+    type: "red_light",
+    weight: 3.4,
+    patterns: [
+      /\bfeu\s+rouge\b/i,
+      /\bred\s+light\b/i,
+      /\bdaw\s+(?:l?hmar|7mar)\b/i,
+      /ضو\s*حمر/u,
+      /الضو\s*الحمر/u,
+    ],
+  },
+  {
+    type: "unmarked_car",
+    weight: 3.4,
+    patterns: [
+      /\bvoiture\s+banalis[ée]e\b/i,
+      /\bbanalis[ée]e\b/i,
+      /\bembarqu[ée]\b/i,
+      /\btomobil\s+(?:3adiya|mkhbya)\b/i,
+      /سيارة\s*(?:مدنية|مخبية)/u,
+    ],
+  },
+  {
+    type: "average_speed",
+    weight: 3.4,
+    patterns: [
+      /\btron[çc]on\b/i,
+      /\bvitesse\s+moyenne\b/i,
+      /السرعة\s*المتوسطة/u,
+    ],
+  },
+  {
     type: "mobile_radar",
     weight: 3,
     patterns: [
@@ -352,6 +399,11 @@ export function parseDarijaReport(rawInput: string): ParsedDarijaReport {
 
   const scores: Record<LiveReportType, number> = {
     mobile_radar: 0,
+    tourelle: 0,
+    autonomous: 0,
+    red_light: 0,
+    unmarked_car: 0,
+    average_speed: 0,
     checkpoint: 0,
     traffic: 0,
     hazard: 0,

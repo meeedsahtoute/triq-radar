@@ -1,19 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import {
-  AlertTriangle,
-  CarFront,
-  Clock,
-  MapPin,
-  PlusCircle,
-  Radar,
-  Shield,
-  ThumbsDown,
-  ThumbsUp,
-} from "lucide-react";
+import { Clock, MapPin, PlusCircle, Radar, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import { formatCountdown, formatTimeAgo } from "@/lib/format";
 import type { Translations } from "@/lib/i18n";
+import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type { Language, LiveReport } from "@/types/triq";
 
 interface LiveAlertsListProps {
@@ -24,19 +16,6 @@ interface LiveAlertsListProps {
   onSelectReport: (report: LiveReport) => void;
   onVoteReport: (id: string, action: "confirm" | "gone") => Promise<void>;
   onSwitchToReportTab: () => void;
-}
-
-function ReportTypeIcon({ type }: { type: LiveReport["type"] }) {
-  switch (type) {
-    case "mobile_radar":
-      return <Radar className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "checkpoint":
-      return <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "traffic":
-      return <CarFront className="h-3.5 w-3.5" strokeWidth={1.75} />;
-    case "hazard":
-      return <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />;
-  }
 }
 
 export function LiveAlertsList({
@@ -87,7 +66,7 @@ export function LiveAlertsList({
   return (
     <div className="space-y-2">
       {reports.map((report) => {
-        const isDanger = report.type === "mobile_radar";
+        const isDanger = isRadarEnforcementType(report.type);
         return (
           <div
             key={report.id}

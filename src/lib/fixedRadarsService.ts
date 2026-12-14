@@ -3,7 +3,7 @@ import path from "node:path";
 import { MOROCCO_FIXED_RADARS } from "@/data/moroccoFixedRadars";
 import { resolveWritableDataDir } from "@/lib/dataDir";
 import { haversineDistanceMeters } from "@/lib/geo";
-import type { FixedRadar } from "@/types/triq";
+import type { FixedRadar, FixedRadarKind } from "@/types/triq";
 
 const OVERPASS_ENDPOINTS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -73,6 +73,70 @@ function getCacheFilePath(): string {
   return path.join(resolveWritableDataDir(), "fixed-radars-cache.json");
 }
 
+function parseDirectionMetadata(raw?: string): {
+  bearingDeg?: number;
+  bidirectional?: boolean;
+} {
+  if (!raw) return {};
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes("bidir") ||
+    lower === "both" ||
+    trimmed.includes("↔")
+  ) {
+    return { bidirectional: true };
+  }
+  const num = Number(trimmed);
+  if (Number.isFinite(num) && num >= 0 && num <= 360) {
+    return { bearingDeg: Math.round(num % 360), bidirectional: false };
+  }
+  const cardinalMap: Record<string, number> = {
+    n: 0,
+    north: 0,
+    ne: 45,
+    e: 90,
+    east: 90,
+    se: 135,
+    s: 180,
+    south: 180,
+    sw: 225,
+    w: 270,
+    west: 270,
+    nw: 315,
+  };
+  if (lower in cardinalMap) {
+    return { bearingDeg: cardinalMap[lower], bidirectional: false };
+  }
+  return {};
+}
+
+function inferFixedRadarKind(
+  tags: Record<string, string>,
+  name: string,
+): FixedRadarKind {
+  const combined = `${name} ${tags.description ?? ""} ${tags["camera:type"] ?? ""}`.toLowerCase();
+  if (combined.includes("tourelle")) return "tourelle";
+  if (combined.includes("poliscan") || combined.includes("autonome")) {
+    return "autonomous";
+  }
+  if (
+    combined.includes("feu") ||
+    combined.includes("red_light") ||
+    tags.enforcement === "traffic_signals"
+  ) {
+    return "red_light";
+  }
+  if (
+    combined.includes("tronçon") ||
+    combined.includes("troncon") ||
+    tags.enforcement === "average_speed"
+  ) {
+    return "average_speed";
+  }
+  return "standard";
+}
+
 function parseSpeedLimit(raw?: string): number | undefined {
   if (!raw) return undefined;
   const num = Number.parseInt(raw, 10);
@@ -126,19 +190,32 @@ export function mergeAndTagRadars(osmRadars: FixedRadar[]): FixedRadar[] {
         ) <= OSM_DEDUP_RADIUS_METERS,
     );
 
-    const hasGenericName = osm.name === "Radar Fixe OSM";
-    return {
-      ...osm,
-      name: hasGenericName && nearestCurated ? nearestCurated.name : osm.name,
-      road:
-        osm.road === "Route Nationale / Autoroute" && nearestCurated
-          ? nearestCurated.road
-          : osm.road,
-      city:
-        osm.city === "Maroc" && nearestCurated ? nearestCurated.city : osm.city,
-      source: "osm",
-      verificationStatus: "osm_verified",
-    };
+      const hasGenericName = osm.name === "Radar Fixe OSM";
+      const dirMeta = parseDirectionMetadata(
+        osm.direction ?? nearestCurated?.direction,
+      );
+      return {
+        ...osm,
+        name: hasGenericName && nearestCurated ? nearestCurated.name : osm.name,
+        road:
+          osm.road === "Route Nationale / Autoroute" && nearestCurated
+            ? nearestCurated.road
+            : osm.road,
+        city:
+          osm.city === "Maroc" && nearestCurated ? nearestCurated.city : osm.city,
+        ...(typeof osm.bearingDeg === "number"
+          ? { bearingDeg: osm.bearingDeg }
+          : typeof dirMeta.bearingDeg === "number"
+            ? { bearingDeg: dirMeta.bearingDeg }
+            : {}),
+        ...(typeof osm.bidirectional === "boolean"
+          ? { bidirectional: osm.bidirectional }
+          : typeof dirMeta.bidirectional === "boolean"
+            ? { bidirectional: dirMeta.bidirectional }
+            : {}),
+        source: "osm",
+        verificationStatus: "osm_verified",
+      };
   });
 
   const communityEstimates: FixedRadar[] = MOROCCO_FIXED_RADARS.filter(
@@ -150,11 +227,20 @@ export function mergeAndTagRadars(osmRadars: FixedRadar[]): FixedRadar[] {
             { lat: osm.lat, lng: osm.lng },
           ) <= OSM_DEDUP_RADIUS_METERS,
       ),
-  ).map((cur) => ({
-    ...cur,
-    source: "curated",
-    verificationStatus: "community_estimate",
-  }));
+  ).map((cur) => {
+    const dirMeta = parseDirectionMetadata(cur.direction);
+    return {
+      ...cur,
+      ...(typeof dirMeta.bearingDeg === "number"
+        ? { bearingDeg: dirMeta.bearingDeg }
+        : {}),
+      ...(typeof dirMeta.bidirectional === "boolean"
+        ? { bidirectional: dirMeta.bidirectional }
+        : {}),
+      source: "curated",
+      verificationStatus: "community_estimate",
+    };
+  });
 
   return [...verifiedOsm, ...communityEstimates];
 }
@@ -256,14 +342,26 @@ export async function fetchOsmRadarsFromOverpass(
 
           const tags = el.tags ?? {};
           const speed = parseSpeedLimit(tags.maxspeed);
+          const radarName = tags.name || tags.ref || "Radar Fixe OSM";
+          const dirMeta = parseDirectionMetadata(tags.direction);
+          const radarKind = inferFixedRadarKind(tags, radarName);
           osmRadars.push({
             id: `osm-${key}`,
             lat: coords.lat,
             lng: coords.lng,
-            name: tags.name || tags.ref || "Radar Fixe OSM",
+            name: radarName,
             road:
               tags.ref || tags["addr:street"] || "Route Nationale / Autoroute",
             city: tags["addr:city"] || "Maroc",
+            radarKind,
+            ...(typeof dirMeta.bearingDeg === "number"
+              ? { bearingDeg: dirMeta.bearingDeg }
+              : {}),
+            ...(typeof dirMeta.bidirectional === "boolean"
+              ? { bidirectional: dirMeta.bidirectional }
+              : radarKind === "tourelle" || radarKind === "autonomous"
+                ? { bidirectional: true }
+                : {}),
             ...(typeof speed === "number" ? { speedLimit: speed } : {}),
             ...(tags.direction ? { direction: tags.direction } : {}),
             source: "osm",
