@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { MOROCCO_AMBUSH_ZONES } from "@/data/moroccoAmbushZones";
+import { getAmbushZonesFeed } from "@/lib/ambushService";
 import {
   extractCorridorEndpoints,
   findOrderedMoroccoPlacesInText,
@@ -312,15 +313,16 @@ async function handleRoadCheckQuery(
     const to = toMatches[0];
 
     if (from && to) {
-      const [polyline, fixedFeed] = await Promise.all([
+      const [polyline, fixedFeed, ambushFeed] = await Promise.all([
         fetchOsrmPolylineOrFallback(from, to),
         getFixedRadarsFeed({ maxOverpassTimeoutMs: 5500 }),
+        getAmbushZonesFeed().catch(() => ({ zones: MOROCCO_AMBUSH_ZONES })),
       ]);
       const xray = scanRouteHazards({
         polyline,
         fixedRadars: fixedFeed.radars,
         liveReports,
-        ambushZones: MOROCCO_AMBUSH_ZONES,
+        ambushZones: ambushFeed.zones,
         bufferMeters: 200,
       });
 
@@ -353,7 +355,9 @@ async function handleRoadCheckQuery(
         const tag =
           item.fixedRadar?.verificationStatus === "osm_verified"
             ? "[OSM]"
-            : "[Est.]";
+            : item.fixedRadar?.verificationStatus === "lufop_verified"
+              ? "[Lufop]"
+              : "[Est.]";
         lines.push(
           `• KM ${item.kmMarker.toFixed(1)}: ${item.title}${spd} ${tag}`,
         );
@@ -443,7 +447,11 @@ async function handleRoadCheckQuery(
       ? ` (${item.radar.speedLimit} km/h)`
       : "";
     const tag =
-      item.radar.verificationStatus === "osm_verified" ? "[OSM]" : "[Est.]";
+      item.radar.verificationStatus === "osm_verified"
+        ? "[OSM]"
+        : item.radar.verificationStatus === "lufop_verified"
+          ? "[Lufop]"
+          : "[Est.]";
     lines.push(`• ${item.radar.name}${spd} à ${item.distKm} km ${tag}`);
   }
 
@@ -523,6 +531,14 @@ export async function handleTelegramUpdate(
   // 2. Native Telegram Location Pin
   if (message.location) {
     const { latitude, longitude } = message.location;
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180
+    ) {
+      return { ok: true, action: "location_invalid" };
+    }
     const report = await repo.create({
       type: "mobile_radar",
       lat: latitude,

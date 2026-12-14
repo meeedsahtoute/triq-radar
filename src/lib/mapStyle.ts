@@ -338,6 +338,7 @@ export function buildSatellite3DStyle(is3D: boolean): StyleSpecification {
         source: "esri-sat",
         paint: {
           "raster-resampling": "linear",
+          "raster-fade-duration": 100,
         },
       },
     ],

@@ -281,7 +281,9 @@ export function TriqRadarApp() {
     let active = true;
     async function loadReports() {
       try {
-        const res = await fetch(`/api/reports?mode=${dataMode}`);
+        const res = await fetch(`/api/reports?mode=${dataMode}`, {
+          cache: "no-store",
+        });
         if (!res.ok) return;
         const data = (await res.json()) as { reports?: LiveReport[] };
         if (active && Array.isArray(data.reports)) {

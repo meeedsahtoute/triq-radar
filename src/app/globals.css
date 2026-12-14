@@ -133,15 +133,28 @@ body {
   z-index: 380 !important;
 }
 
-html[dir="rtl"] .maplibregl-ctrl-bottom-right {
-  right: auto !important;
-  left: 0 !important;
+@media (min-width: 768px) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: 16px !important;
+    right: 236px !important;
+  }
+
+  html[dir="rtl"] .maplibregl-ctrl-bottom-right {
+    right: auto !important;
+    left: 236px !important;
+  }
 }
 
 @media (max-width: 767px) {
-  .maplibregl-ctrl-bottom-right,
-  .maplibregl-ctrl-bottom-left {
-    bottom: 144px;
+  .maplibregl-ctrl-bottom-right {
+    bottom: 146px !important;
+    left: 12px !important;
+    right: auto !important;
+  }
+
+  html[dir="rtl"] .maplibregl-ctrl-bottom-right {
+    left: auto !important;
+    right: 12px !important;
   }
 }
 

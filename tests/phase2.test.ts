@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET as getRouteApi } from "@/app/api/route/route";
+import { POST as postParseReportApi } from "@/app/api/parse-report/route";
+import { GET as getWeatherApi } from "@/app/api/weather/route";
 import { buildEmpiricalAmbushZones } from "@/lib/ambushService";
 import {
   fetchLufopMoroccoRadars,
@@ -412,5 +415,39 @@ describe("Phase 2: Empirical Ambush Heatmap Telemetry Blending", () => {
     expect(emergent?.sampleCount).toBe(2);
 
     expect(demoSpot).toBeUndefined();
+  });
+});
+
+describe("API Route Validation Guards", () => {
+  it("rejects oversized or empty /api/parse-report payloads and invalid route/weather coordinates with HTTP 400", async () => {
+    const emptyRes = await postParseReportApi(
+      new Request("http://localhost/api/parse-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "   " }),
+      }),
+    );
+    expect(emptyRes.status).toBe(400);
+
+    const tooLongRes = await postParseReportApi(
+      new Request("http://localhost/api/parse-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "a".repeat(1005) }),
+      }),
+    );
+    expect(tooLongRes.status).toBe(400);
+
+    const badRouteRes = await getRouteApi(
+      new Request(
+        "http://localhost/api/route?fromLat=999&fromLng=-2.9&toLat=35&toLng=-3",
+      ),
+    );
+    expect(badRouteRes.status).toBe(400);
+
+    const badWeatherRes = await getWeatherApi(
+      new Request("http://localhost/api/weather?points=invalid"),
+    );
+    expect(badWeatherRes.status).toBe(400);
   });
 });

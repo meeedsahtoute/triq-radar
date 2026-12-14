@@ -1,5 +1,11 @@
-const CACHE_NAME = "triq-radar-v1";
-const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "triq-radar-v2";
+const APP_SHELL = [
+  "/",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/logo.svg",
+  "/maplibre-gl-worker.js",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -36,6 +42,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/_next/static/") ||
     url.pathname === "/api/radars/fixed" ||
     url.pathname === "/icon.svg" ||
+    url.pathname === "/logo.svg" ||
+    url.pathname === "/maplibre-gl-worker.js" ||
     url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(
@@ -49,7 +57,7 @@ self.addEventListener("fetch", (event) => {
             return res;
           })
           .catch(() => cached);
-        return cached ?? networkPromise;
+        return cached ?? (await networkPromise) ?? Response.error();
       }),
     );
     return;

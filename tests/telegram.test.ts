@@ -241,4 +241,26 @@ describe("Telegram Bot Webhook & Vercel serverless storage", () => {
     const afterCount = (await repo.listActive("live")).length;
     expect(afterCount).toBe(beforeCount);
   }, 10_000);
+
+  it("ignores out-of-range Telegram location pins without polluting reports", async () => {
+    const repo = getReportsRepository();
+    const beforeCount = (await repo.listActive("live")).length;
+
+    const invalidLoc = await handleTelegramUpdate(
+      {
+        update_id: 40,
+        message: {
+          message_id: 41,
+          chat: { id: 888, type: "private" },
+          location: { latitude: 999, longitude: -2.93 },
+        },
+      },
+      { skipOutboundTelegramApi: true },
+    );
+
+    expect(invalidLoc.ok).toBe(true);
+    expect(invalidLoc.action).toBe("location_invalid");
+    expect(invalidLoc.report).toBeUndefined();
+    expect((await repo.listActive("live")).length).toBe(beforeCount);
+  });
 });

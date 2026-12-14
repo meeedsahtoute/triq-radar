@@ -14,6 +14,12 @@ export async function POST(request: Request): Promise<NextResponse> {
         { status: 400 },
       );
     }
+    if (body.text.trim().length > 1000) {
+      return NextResponse.json(
+        { error: "Text input exceeds 1000 characters" },
+        { status: 400 },
+      );
+    }
 
     const result = await parseAndGeocodeReport(body.text);
     return NextResponse.json(result);

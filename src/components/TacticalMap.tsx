@@ -929,11 +929,17 @@ export function TacticalMap({
       bounds.extend([c.lng, c.lat]);
     }
     const isDesktop = window.innerWidth >= 768;
+    const isRtl = language === "dar";
     const bearing = is3D ? computePolylineBearing(active.coordinates) : 0;
 
     map.fitBounds(bounds, {
       padding: isDesktop
-        ? { top: 48, bottom: 48, left: 404, right: 56 }
+        ? {
+            top: 48,
+            bottom: 48,
+            left: isRtl ? 56 : 404,
+            right: isRtl ? 404 : 56,
+          }
         : { top: 88, bottom: 220, left: 24, right: 24 },
       pitch: is3D ? 55 : 0,
       bearing,
