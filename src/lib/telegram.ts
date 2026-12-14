@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 import { MOROCCO_AMBUSH_ZONES } from "@/data/moroccoAmbushZones";
-import { MOROCCO_FIXED_RADARS } from "@/data/moroccoFixedRadars";
 import {
   extractCorridorEndpoints,
   findOrderedMoroccoPlacesInText,
   parseDarijaReport,
 } from "@/lib/darijaParser";
+import { getFixedRadarsFeed } from "@/lib/fixedRadarsService";
 import { haversineDistanceMeters, scanRouteHazards } from "@/lib/geo";
 import { searchMoroccoPlaces } from "@/lib/geocodeService";
 import { parseAndGeocodeReport } from "@/lib/reportParserService";
@@ -301,10 +301,13 @@ async function handleRoadCheckQuery(
     const to = toMatches[0];
 
     if (from && to) {
-      const polyline = await fetchOsrmPolylineOrFallback(from, to);
+      const [polyline, fixedFeed] = await Promise.all([
+        fetchOsrmPolylineOrFallback(from, to),
+        getFixedRadarsFeed({ maxOverpassTimeoutMs: 5500 }),
+      ]);
       const xray = scanRouteHazards({
         polyline,
-        fixedRadars: MOROCCO_FIXED_RADARS,
+        fixedRadars: fixedFeed.radars,
         liveReports,
         ambushZones: MOROCCO_AMBUSH_ZONES,
         bufferMeters: 200,
@@ -332,11 +335,17 @@ async function handleRoadCheckQuery(
 
       lines.push(``);
       lines.push(
-        `📷 Repères fixes indicatifs (OSM/Communauté, 200m) : ${fixedItems.length}`,
+        `📷 Radars fixes (OSM + estimations, 200m) : ${fixedItems.length}`,
       );
       for (const item of fixedItems.slice(0, 4)) {
         const spd = item.speedLimit ? ` (${item.speedLimit} km/h)` : "";
-        lines.push(`• KM ${item.kmMarker.toFixed(1)}: ${item.title}${spd}`);
+        const tag =
+          item.fixedRadar?.verificationStatus === "osm_verified"
+            ? "[OSM]"
+            : "[Est.]";
+        lines.push(
+          `• KM ${item.kmMarker.toFixed(1)}: ${item.title}${spd} ${tag}`,
+        );
       }
 
       if (ambushItems.length > 0) {
@@ -385,14 +394,16 @@ async function handleRoadCheckQuery(
     .filter((x) => x.distKm * 1000 <= RADIUS_METERS)
     .sort((a, b) => a.distKm - b.distKm);
 
-  const nearbyFixed = MOROCCO_FIXED_RADARS.map((r) => ({
-    radar: r,
-    distKm:
-      Math.round(
-        (haversineDistanceMeters(place, { lat: r.lat, lng: r.lng }) / 1000) *
-          10,
-      ) / 10,
-  }))
+  const fixedFeed = await getFixedRadarsFeed({ maxOverpassTimeoutMs: 5500 });
+  const nearbyFixed = fixedFeed.radars
+    .map((r) => ({
+      radar: r,
+      distKm:
+        Math.round(
+          (haversineDistanceMeters(place, { lat: r.lat, lng: r.lng }) / 1000) *
+            10,
+        ) / 10,
+    }))
     .filter((x) => x.distKm * 1000 <= RADIUS_METERS)
     .sort((a, b) => a.distKm - b.distKm);
 
@@ -414,13 +425,15 @@ async function handleRoadCheckQuery(
 
   lines.push(``);
   lines.push(
-    `📷 Repères fixes indicatifs (OSM/Communauté) : ${nearbyFixed.length}`,
+    `📷 Radars fixes (OSM + estimations) : ${nearbyFixed.length}`,
   );
-  for (const item of nearbyFixed.slice(0, 3)) {
+  for (const item of nearbyFixed.slice(0, 4)) {
     const spd = item.radar.speedLimit
       ? ` (${item.radar.speedLimit} km/h)`
       : "";
-    lines.push(`• ${item.radar.name}${spd} à ${item.distKm} km`);
+    const tag =
+      item.radar.verificationStatus === "osm_verified" ? "[OSM]" : "[Est.]";
+    lines.push(`• ${item.radar.name}${spd} à ${item.distKm} km ${tag}`);
   }
 
   lines.push(``);

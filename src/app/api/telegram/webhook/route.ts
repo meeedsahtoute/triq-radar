@@ -5,6 +5,8 @@ import {
   verifyTelegramSecretHeader,
 } from "@/lib/telegram";
 
+export const maxDuration = 60;
+
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json({
     ok: true,

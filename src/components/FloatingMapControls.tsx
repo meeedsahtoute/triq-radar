@@ -308,7 +308,7 @@ export function FloatingMapControls({
         className={`pointer-events-auto fixed end-3 z-[840] flex flex-col items-end gap-2 md:bottom-4 md:end-4 ${
           mobileExpanded || coPilotActive
             ? "hidden md:flex"
-            : "bottom-[150px] flex"
+            : "bottom-[168px] flex"
         }`}
       >
         {/* Basemap Segmented Control */}

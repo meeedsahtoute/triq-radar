@@ -121,6 +121,11 @@ export function TriqRadarApp() {
 
   const t = I18N[language];
 
+  useEffect(() => {
+    document.documentElement.lang = language === "dar" ? "ar" : "fr";
+    document.documentElement.dir = language === "dar" ? "rtl" : "ltr";
+  }, [language]);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {

@@ -25,6 +25,7 @@ import type {
   Language,
   LatLng,
   LiveReport,
+  RadarVerificationStatus,
   RouteOption,
   TimeOfDayFilter,
 } from "@/types/triq";
@@ -123,14 +124,23 @@ const LIVE_ICON_META: Record<
   },
 };
 
-function createFixedRadarIcon(speedLimit?: number): L.DivIcon {
+function createFixedRadarIcon(
+  speedLimit?: number,
+  verificationStatus?: RadarVerificationStatus,
+): L.DivIcon {
+  const isOsm = verificationStatus === "osm_verified";
+  const borderColor = isOsm
+    ? "rgba(59,130,246,0.75)"
+    : "rgba(255,255,255,0.22)";
+  const iconColor = isOsm ? "#60a5fa" : "#a1a1aa";
+
   if (typeof speedLimit === "number") {
     return L.divIcon({
       className: "",
       iconSize: [44, 22],
       iconAnchor: [22, 11],
-      html: `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:9999px;background:#18181b;border:1px solid rgba(255,255,255,0.22);color:#e4e4e7;box-shadow:0 2px 6px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
-        <span style="color:#a1a1aa;display:flex;align-items:center;">${CAMERA_GLYPH}</span>
+      html: `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:#e4e4e7;box-shadow:0 2px 6px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
+        <span style="color:${iconColor};display:flex;align-items:center;">${CAMERA_GLYPH}</span>
         <span style="font-size:10px;font-weight:700;line-height:1;color:#f4f4f5;">${speedLimit}</span>
       </div>`,
     });
@@ -140,7 +150,7 @@ function createFixedRadarIcon(speedLimit?: number): L.DivIcon {
     className: "",
     iconSize: [22, 22],
     iconAnchor: [11, 11],
-    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid rgba(255,255,255,0.22);color:#d4d4d8;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:${isOsm ? "#60a5fa" : "#d4d4d8"};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
       ${CAMERA_GLYPH}
     </div>`,
   });
@@ -496,7 +506,11 @@ export function TacticalMap({
 
     for (const radar of fixedRadars) {
       const marker = L.marker([radar.lat, radar.lng], {
-        icon: createFixedRadarIcon(radar.speedLimit),
+        icon: createFixedRadarIcon(
+          radar.speedLimit,
+          radar.verificationStatus ??
+            (radar.source === "osm" ? "osm_verified" : "community_estimate"),
+        ),
       });
       marker.on("click", () => {
         setSelectedPopup({
@@ -728,11 +742,32 @@ export function TacticalMap({
                       {resolvedPopupData.radar.speedLimit} km/h
                     </span>
                   )}
-                  <span className="rounded border border-white/10 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                    {resolvedPopupData.radar.source === "osm"
-                      ? t.fixedRadarSourceOsm
-                      : t.fixedRadarSourceCurated}
-                  </span>
+                  {(() => {
+                    const isOsmVerified =
+                      resolvedPopupData.radar.verificationStatus ===
+                        "osm_verified" ||
+                      resolvedPopupData.radar.source === "osm";
+                    return (
+                      <>
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                            isOsmVerified
+                              ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                              : "border-white/10 bg-zinc-900/80 text-zinc-400"
+                          }`}
+                        >
+                          {isOsmVerified
+                            ? t.fixedRadarSourceOsm
+                            : t.fixedRadarSourceCurated}
+                        </span>
+                        <span className="font-mono rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 text-[9px] text-zinc-400">
+                          {isOsmVerified
+                            ? "osm_verified"
+                            : "community_estimate"}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {resolvedPopupData.radar.direction && (

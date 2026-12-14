@@ -203,8 +203,8 @@ export const I18N: Record<Language, Translations> = {
       "TriqRadar est une plateforme citoyenne de sensibilisation aux limitations de vitesse, aux zones accidentogènes et aux ralentissements au Maroc. Les données communautaires expirent automatiquement et sont fournies à titre indicatif afin d'encourager une conduite prudente et conforme au Code de la Route.",
     architectureNote:
       "Sources 100% ouvertes : OpenStreetMap (Overpass & Nominatim), OSRM Public Routing, et dataset national de secours.",
-    fixedRadarSourceOsm: "OpenStreetMap Live",
-    fixedRadarSourceCurated: "Repères indicatifs (OSM / Communauté)",
+    fixedRadarSourceOsm: "OpenStreetMap vérifié",
+    fixedRadarSourceCurated: "Estimation communautaire",
     ambushEstimationTag: "Estimation communautaire",
     routeFallbackNotice:
       "Itinéraire estimé (OSRM temporairement ralenti) — distance approximative.",
@@ -340,8 +340,8 @@ export const I18N: Record<Language, Translations> = {
       "TriqRadar منصة تعاونية للتوعية باحترام السرعة القانونية وتفادي المخاطر والحوادث ف طرق المغرب. البلاغات الحية كتنتهي تلقائيا وكتهدف لتشجيع السياقة الحذرة واحترام قانون السير.",
     architectureNote:
       "مصادر مجانية 100%: OpenStreetMap (Overpass و Nominatim)، OSRM لتخطيط المسارات، وقاعدة رادارات المغرب.",
-    fixedRadarSourceOsm: "OpenStreetMap مباشر",
-    fixedRadarSourceCurated: "نقاط استرشادية (OSM / المجتمع)",
+    fixedRadarSourceOsm: "OpenStreetMap موثق",
+    fixedRadarSourceCurated: "تقدير مجتمعي",
     ambushEstimationTag: "تقدير مجتمعي",
     routeFallbackNotice:
       "مسار تقريبي (سيرفر المسارات تقيل شوية دابا).",

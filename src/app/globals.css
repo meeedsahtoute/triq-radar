@@ -123,6 +123,12 @@ body {
   z-index: 400 !important;
 }
 
+@media (max-width: 767px) {
+  .leaflet-bottom {
+    bottom: 142px;
+  }
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;

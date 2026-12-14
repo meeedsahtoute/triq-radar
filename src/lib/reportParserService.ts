@@ -25,15 +25,74 @@ const VALID_TYPES = new Set<LiveReportType>([
   "hazard",
 ]);
 
+const GEMINI_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    type: {
+      type: "STRING",
+      enum: ["mobile_radar", "checkpoint", "traffic", "hazard"],
+    },
+    locationQuery: { type: "STRING" },
+    corridorEndpoints: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+      nullable: true,
+    },
+    speedLimit: { type: "INTEGER", nullable: true },
+    note: { type: "STRING" },
+    confidence: { type: "NUMBER" },
+  },
+  required: ["type", "locationQuery", "note", "confidence"],
+};
+
+async function callGeminiOnce(
+  prompt: string,
+  apiKey: string,
+): Promise<{ status: number; rawJson: string | null }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: GEMINI_RESPONSE_SCHEMA,
+            temperature: 0.1,
+          },
+        }),
+        signal: controller.signal,
+      },
+    );
+
+    if (!response.ok) {
+      return { status: response.status, rawJson: null };
+    }
+
+    const payload = (await response.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    return {
+      status: response.status,
+      rawJson: payload.candidates?.[0]?.content?.parts?.[0]?.text ?? null,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function parseWithGemini(
   text: string,
   apiKey: string,
 ): Promise<ParsedDarijaReport | null> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-
-    const prompt = `You are a strict Moroccan road-safety report parser. Extract structured JSON from this Moroccan Darija, Arabic, or French driver report:
+    const prompt = `You are a strict Moroccan road-safety report parser. Extract ONE JSON object from this Moroccan Darija, Arabic, or French driver report:
 "${text}"
 
 Rules:
@@ -48,39 +107,28 @@ Rules:
 5. "speedLimit": integer (40..120) or null.
 6. "note": concise summary preserving context.`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        }),
-        signal: controller.signal,
-      },
-    );
-    clearTimeout(timer);
+    let attempt = await callGeminiOnce(prompt, apiKey);
+    if (attempt.status === 503 || attempt.status === 429) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      attempt = await callGeminiOnce(prompt, apiKey);
+    }
 
-    if (!response.ok) {
-      console.warn(
-        `[TriqRadar] Gemini parse API returned HTTP ${response.status}`,
-      );
+    if (!attempt.rawJson) {
+      if (attempt.status !== 200) {
+        console.warn(
+          `[TriqRadar] Gemini parse API returned HTTP ${attempt.status}`,
+        );
+      }
       return null;
     }
 
-    const payload = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const rawJson = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawJson) return null;
+    const rawParsed: unknown = JSON.parse(attempt.rawJson);
+    const candidate = Array.isArray(rawParsed) ? rawParsed[0] : rawParsed;
+    if (!candidate || typeof candidate !== "object") {
+      return null;
+    }
 
-    const parsed = JSON.parse(rawJson) as GeminiParsedShape;
+    const parsed = candidate as GeminiParsedShape;
     if (
       typeof parsed.type !== "string" ||
       !VALID_TYPES.has(parsed.type as LiveReportType)

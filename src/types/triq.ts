@@ -11,6 +11,8 @@ export interface LatLng {
   lng: number;
 }
 
+export type RadarVerificationStatus = "osm_verified" | "community_estimate";
+
 export interface FixedRadar {
   id: string;
   lat: number;
@@ -21,6 +23,7 @@ export interface FixedRadar {
   speedLimit?: number;
   direction?: string;
   source: "osm" | "curated";
+  verificationStatus?: RadarVerificationStatus;
 }
 
 export type LiveReportType =

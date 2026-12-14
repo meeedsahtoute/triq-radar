@@ -930,6 +930,23 @@ export function RouteXRayPanel({
                                   ±{hazard.distanceFromRouteMeters}m (
                                   {t.bufferTag})
                                 </span>
+                                {hazard.kind === "fixed_radar" && (
+                                  <span
+                                    className={`font-mono rounded border px-1.5 py-0.5 text-[9px] ${
+                                      hazard.fixedRadar?.verificationStatus ===
+                                        "osm_verified" ||
+                                      hazard.fixedRadar?.source === "osm"
+                                        ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                                        : "border-white/10 bg-zinc-950 text-zinc-400"
+                                    }`}
+                                  >
+                                    {hazard.fixedRadar?.verificationStatus ===
+                                      "osm_verified" ||
+                                    hazard.fixedRadar?.source === "osm"
+                                      ? "osm_verified"
+                                      : "community_estimate"}
+                                  </span>
+                                )}
                                 {hazard.kind === "live_report" && (
                                   <span className="inline-flex items-center gap-1 tabular-nums text-zinc-400">
                                     <ThumbsUp
