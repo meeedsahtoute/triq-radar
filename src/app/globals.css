@@ -147,9 +147,15 @@ body {
 
 @media (max-width: 767px) {
   .maplibregl-ctrl-bottom-right {
-    bottom: 146px !important;
+    bottom: 148px !important;
     left: 12px !important;
     right: auto !important;
+    max-width: 156px !important;
+  }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    margin: 0 !important;
+    max-width: 156px !important;
   }
 
   html[dir="rtl"] .maplibregl-ctrl-bottom-right {

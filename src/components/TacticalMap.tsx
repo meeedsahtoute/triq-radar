@@ -560,7 +560,16 @@ export function TacticalMap({
       return;
     }
 
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      "bottom-right",
+    );
+    if (window.innerWidth < 768) {
+      map
+        .getContainer()
+        .querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show")
+        ?.classList.remove("maplibregl-compact-show");
+    }
 
     const popup = new maplibregl.Popup({
       className: "triq-ml-popup",
