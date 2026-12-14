@@ -118,10 +118,16 @@ export function InfoModal({
             />
             <div>
               <div className="font-medium text-zinc-300">
-                {fixedRadarStatus.includes("osm") ||
-                fixedRadarStatus.includes("overpass")
-                  ? t.fixedRadarSourceOsm
-                  : t.fixedRadarSourceCurated}
+                {(fixedRadarStatus.includes("osm") ||
+                  fixedRadarStatus.includes("overpass")) &&
+                fixedRadarStatus.includes("lufop")
+                  ? `${t.fixedRadarSourceOsm} · ${t.fixedRadarSourceLufop}`
+                  : fixedRadarStatus.includes("osm") ||
+                      fixedRadarStatus.includes("overpass")
+                    ? t.fixedRadarSourceOsm
+                    : fixedRadarStatus.includes("lufop")
+                      ? t.fixedRadarSourceLufop
+                      : t.fixedRadarSourceCurated}
               </div>
               <p className="mt-1">{t.architectureNote}</p>
             </div>

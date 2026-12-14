@@ -31,6 +31,9 @@ interface FloatingMapControlsProps {
   onToggleLive: () => void;
   showAmbush: boolean;
   onToggleAmbush: () => void;
+  showWaze: boolean;
+  onToggleWaze: () => void;
+  wazeCount?: number;
   timeFilter: TimeOfDayFilter;
   onChangeTimeFilter: (filter: TimeOfDayFilter) => void;
   coPilotActive: boolean;
@@ -59,6 +62,9 @@ export function FloatingMapControls({
   onToggleLive,
   showAmbush,
   onToggleAmbush,
+  showWaze,
+  onToggleWaze,
+  wazeCount = 0,
   timeFilter,
   onChangeTimeFilter,
   coPilotActive,
@@ -188,6 +194,31 @@ export function FloatingMapControls({
                     <span
                       className={`flex h-4 w-4 items-center justify-center rounded border ${
                         showAmbush
+                          ? "border-blue-500 bg-blue-500 text-white"
+                          : "border-white/15 bg-zinc-950 text-transparent"
+                      }`}
+                    >
+                      <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleWaze}
+                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-zinc-900/70 px-2.5 py-2 text-[12px] text-zinc-200 transition hover:bg-zinc-900"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-sky-400" />
+                      <span>{t.layerWaze}</span>
+                      {showWaze && wazeCount > 0 && (
+                        <span className="tabular-nums rounded bg-sky-500/15 px-1 py-0.5 text-[10px] font-medium text-sky-300">
+                          {wazeCount}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded border ${
+                        showWaze
                           ? "border-blue-500 bg-blue-500 text-white"
                           : "border-white/15 bg-zinc-950 text-transparent"
                       }`}

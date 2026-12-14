@@ -16,7 +16,9 @@ import {
   saveRouteOffline,
 } from "@/lib/offlineCache";
 import { getBrowserSupabaseClient } from "@/lib/supabaseClient";
+import { sampleRouteCoordinates } from "@/lib/weatherService";
 import type {
+  AmbushZone,
   BasemapStyle,
   DataMode,
   DetectedHazard,
@@ -29,6 +31,7 @@ import type {
   ParsedDarijaReport,
   RouteOption,
   RoutePreset,
+  RouteWeatherSummary,
   TimeOfDayFilter,
   VehicleClass,
 } from "@/types/triq";
@@ -58,13 +61,21 @@ export function TriqRadarApp() {
   const [showFixed, setShowFixed] = useState(true);
   const [showLive, setShowLive] = useState(true);
   const [showAmbush, setShowAmbush] = useState(true);
+  const [showWaze, setShowWaze] = useState(false);
   const [timeFilter, setTimeFilter] = useState<TimeOfDayFilter>("all");
   const [dataMode, setDataMode] = useState<DataMode>("demo");
 
   const [fixedRadars, setFixedRadars] =
     useState<FixedRadar[]>(MOROCCO_FIXED_RADARS);
   const [fixedRadarStatus, setFixedRadarStatus] = useState<string>("curated");
+  const [ambushZones, setAmbushZones] =
+    useState<AmbushZone[]>(MOROCCO_AMBUSH_ZONES);
   const [liveReports, setLiveReports] = useState<LiveReport[]>([]);
+  const [wazeReports, setWazeReports] = useState<LiveReport[]>([]);
+  const [weatherState, setWeatherState] = useState<{
+    routeKey: string;
+    summary: RouteWeatherSummary | null;
+  }>({ routeKey: "", summary: null });
 
   // Initial preset: Nador -> Oujda
   const initialPreset = ROUTE_PRESETS[0];
@@ -197,6 +208,72 @@ export function TriqRadarApp() {
     };
   }, []);
 
+  // Load empirical ambush heatmap zones (repository telemetry blended with baseline zones)
+  useEffect(() => {
+    let active = true;
+    async function loadAmbushZones() {
+      try {
+        const res = await fetch("/api/ambush");
+        if (!res.ok) return;
+        const data = (await res.json()) as { zones?: AmbushZone[] };
+        if (active && Array.isArray(data.zones) && data.zones.length > 0) {
+          setAmbushZones(data.zones);
+        }
+      } catch {
+        // Keep baseline curated ambush zones
+      }
+    }
+    void loadAmbushZones();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Optional experimental Waze Live Map feed
+  useEffect(() => {
+    if (!showWaze) return;
+    let active = true;
+    async function loadWaze(notifyUnavailable: boolean) {
+      try {
+        const res = await fetch("/api/feeds/waze");
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          reports?: LiveReport[];
+          status?: "ok" | "unavailable";
+        };
+        if (!active) return;
+        if (Array.isArray(data.reports)) {
+          setWazeReports(data.reports);
+          if (
+            notifyUnavailable &&
+            data.status === "unavailable" &&
+            data.reports.length === 0
+          ) {
+            showToast(
+              language === "dar"
+                ? "معطيات Waze ما متوفراش مؤقتا"
+                : "Flux Waze temporairement indisponible",
+            );
+          }
+        }
+      } catch {
+        // Non-blocking external feed
+      }
+    }
+    void loadWaze(true);
+
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadWaze(false);
+      }
+    }, 30_000);
+
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [showWaze, language, showToast]);
+
   // Fetch active community reports + 20s visibility-aware polling + optional Supabase Realtime
   useEffect(() => {
     let active = true;
@@ -298,6 +375,19 @@ export function TriqRadarApp() {
     );
   }, [liveReports, nowMs]);
 
+  const mergedLiveReports = useMemo(
+    () => (showWaze ? [...activeLiveReports, ...wazeReports] : activeLiveReports),
+    [activeLiveReports, showWaze, wazeReports],
+  );
+
+  const visibleMapReports = useMemo(
+    () =>
+      mergedLiveReports.filter((r) =>
+        r.source === "waze_live" ? showWaze : showLive,
+      ),
+    [mergedLiveReports, showLive, showWaze],
+  );
+
   // Fetch route from OSRM proxy
   const fetchRouteForPlaces = useCallback(
     async (from: GeocodedPlace, to: GeocodedPlace) => {
@@ -358,11 +448,71 @@ export function TriqRadarApp() {
   // Spatial Buffer Engine (200m X-Ray)
   const activeRoute = routes[selectedRouteIndex] ?? null;
 
+  const activeRouteKey = useMemo(() => {
+    if (!activeRoute || activeRoute.coordinates.length < 2) return "";
+    const first = activeRoute.coordinates[0];
+    const last = activeRoute.coordinates[activeRoute.coordinates.length - 1];
+    return `${Math.round(activeRoute.distanceMeters)}_${first?.lat.toFixed(4)}_${first?.lng.toFixed(4)}_${last?.lat.toFixed(4)}_${last?.lng.toFixed(4)}`;
+  }, [activeRoute]);
+
+  useEffect(() => {
+    if (!activeRoute || !activeRouteKey || activeRoute.coordinates.length < 2) {
+      return;
+    }
+    let active = true;
+    const sampled = sampleRouteCoordinates(activeRoute.coordinates, 5);
+    const pointsParam = sampled
+      .map((pt) => `${pt.lat.toFixed(4)},${pt.lng.toFixed(4)}`)
+      .join(";");
+
+    async function loadRouteWeather() {
+      try {
+        const res = await fetch(
+          `/api/weather?points=${encodeURIComponent(pointsParam)}`,
+        );
+        if (!res.ok) return;
+        const summary = (await res.json()) as RouteWeatherSummary;
+        if (active) {
+          setWeatherState({ routeKey: activeRouteKey, summary });
+        }
+      } catch {
+        if (active) {
+          setWeatherState({
+            routeKey: activeRouteKey,
+            summary: {
+              status: "unavailable",
+              overallHazard: "clear",
+              hazards: [],
+              samples: [],
+              maxWindKmh: 0,
+              minTempC: 0,
+              maxTempC: 0,
+              fetchedAt: Date.now(),
+            },
+          });
+        }
+      }
+    }
+
+    void loadRouteWeather();
+    return () => {
+      active = false;
+    };
+  }, [activeRoute, activeRouteKey]);
+
+  const loadingWeather = Boolean(
+    activeRouteKey && weatherState.routeKey !== activeRouteKey,
+  );
+  const weatherSummary =
+    activeRouteKey && weatherState.routeKey === activeRouteKey
+      ? weatherState.summary
+      : null;
+
   // Co-Pilot Audio Alert Mode (Live GPS + Drive Simulator + Wake Lock + Troncon)
   const coPilot = useCoPilot({
     fixedRadars,
-    liveReports: activeLiveReports,
-    ambushZones: MOROCCO_AMBUSH_ZONES,
+    liveReports: mergedLiveReports,
+    ambushZones,
     activeRoute,
     timeFilter,
     language,
@@ -397,8 +547,8 @@ export function TriqRadarApp() {
     return scanRouteHazards({
       polyline: activeRoute.coordinates,
       fixedRadars: showFixed ? fixedRadars : [],
-      liveReports: showLive ? activeLiveReports : [],
-      ambushZones: showAmbush ? MOROCCO_AMBUSH_ZONES : [],
+      liveReports: visibleMapReports,
+      ambushZones: showAmbush ? ambushZones : [],
       bufferMeters: 200,
       timeFilter,
       language,
@@ -408,9 +558,9 @@ export function TriqRadarApp() {
   }, [
     activeRoute,
     fixedRadars,
-    activeLiveReports,
+    visibleMapReports,
+    ambushZones,
     showFixed,
-    showLive,
     showAmbush,
     timeFilter,
     language,
@@ -527,6 +677,7 @@ export function TriqRadarApp() {
   }
 
   async function handleVoteReport(id: string, action: "confirm" | "gone") {
+    if (id.startsWith("waze-")) return;
     const res = await fetch(`/api/reports/${encodeURIComponent(id)}/vote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -623,7 +774,7 @@ export function TriqRadarApp() {
       destination: destinationPlace,
       route: activeRoute,
       fixedRadars,
-      ambushZones: MOROCCO_AMBUSH_ZONES,
+      ambushZones,
       savedAt: Date.now(),
     };
     const nextList = await saveRouteOffline(entry);
@@ -750,10 +901,10 @@ export function TriqRadarApp() {
         originPlace={originPlace}
         destinationPlace={destinationPlace}
         fixedRadars={fixedRadars}
-        liveReports={activeLiveReports}
-        ambushZones={MOROCCO_AMBUSH_ZONES}
+        liveReports={visibleMapReports}
+        ambushZones={ambushZones}
         showFixed={showFixed}
-        showLive={showLive}
+        showLive={showLive || showWaze}
         showAmbush={showAmbush}
         timeFilter={timeFilter}
         isPickingLocation={isPickingLocation}
@@ -790,6 +941,9 @@ export function TriqRadarApp() {
         onToggleLive={() => setShowLive((v) => !v)}
         showAmbush={showAmbush}
         onToggleAmbush={() => setShowAmbush((v) => !v)}
+        showWaze={showWaze}
+        onToggleWaze={() => setShowWaze((v) => !v)}
+        wazeCount={wazeReports.length}
         timeFilter={timeFilter}
         onChangeTimeFilter={setTimeFilter}
         coPilotActive={coPilot.isActive}
@@ -903,7 +1057,7 @@ export function TriqRadarApp() {
         selectedHazardId={selectedHazardId}
         onFocusHazard={handleFocusHazard}
         nowMs={nowMs}
-        liveReports={activeLiveReports}
+        liveReports={mergedLiveReports}
         onSelectLiveReport={handleSelectLiveReport}
         onVoteReport={handleVoteReport}
         onParseDarija={handleParseDarija}
@@ -925,6 +1079,8 @@ export function TriqRadarApp() {
         vehicleClass={vehicleClass}
         onChangeVehicleClass={setVehicleClass}
         tollEstimate={tollEstimate}
+        weatherSummary={weatherSummary}
+        loadingWeather={loadingWeather}
         offlineRoutes={offlineRoutes}
         isCurrentRouteSavedOffline={isCurrentRouteSavedOffline}
         onSaveOfflineRoute={handleSaveOfflineRoute}

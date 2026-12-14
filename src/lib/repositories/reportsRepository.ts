@@ -30,6 +30,10 @@ export interface CreateLiveReportInput {
 
 export interface ReportsRepository {
   listActive(mode: DataMode, nowMs?: number): Promise<LiveReport[]>;
+  listRecentForHeatmap?(
+    daysBack?: number,
+    nowMs?: number,
+  ): Promise<LiveReport[]>;
   create(input: CreateLiveReportInput, nowMs?: number): Promise<LiveReport>;
   vote(
     id: string,
@@ -255,6 +259,17 @@ export class JsonFileReportsRepository implements ReportsRepository {
       return nextReports.filter((r) => isReportActive(r, nowMs));
     });
   }
+
+  async listRecentForHeatmap(
+    daysBack: number = 30,
+    nowMs: number = Date.now(),
+  ): Promise<LiveReport[]> {
+    return this.enqueue(async () => {
+      const store = await this.readStore(nowMs);
+      const cutoff = nowMs - daysBack * 24 * 60 * 60 * 1000;
+      return store.reports.filter((r) => !r.isDemo && r.createdAt >= cutoff);
+    });
+  }
 }
 
 class ResilientReportsRepository implements ReportsRepository {
@@ -318,6 +333,23 @@ class ResilientReportsRepository implements ReportsRepository {
       "resetDemoSeeds",
       () => this.primary.resetDemoSeeds(nowMs),
       () => this.fallback.resetDemoSeeds(nowMs),
+    );
+  }
+
+  listRecentForHeatmap(
+    daysBack?: number,
+    nowMs?: number,
+  ): Promise<LiveReport[]> {
+    return this.withFallback(
+      "listRecentForHeatmap",
+      () =>
+        this.primary.listRecentForHeatmap
+          ? this.primary.listRecentForHeatmap(daysBack, nowMs)
+          : this.fallback.listRecentForHeatmap!(daysBack, nowMs),
+      () =>
+        this.fallback.listRecentForHeatmap
+          ? this.fallback.listRecentForHeatmap(daysBack, nowMs)
+          : Promise.resolve([]),
     );
   }
 }

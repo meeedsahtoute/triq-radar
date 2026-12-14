@@ -17,7 +17,8 @@
 ## Key Features
 
 - **Map-First Spatial UI (`100dvh`):** Full-bleed Leaflet map canvas in a restrained obsidian/graphite surface system with Lucide vector telemetry (`strokeWidth={1.75}`), `tabular-nums` counters, zero UI emojis, bilingual **Français / دارجة** RTL support, a collapsible floating command panel on desktop (`Itinéraire` / `Direct` / `Signaler`), and a touch-draggable bottom sheet on mobile.
-- **Route X-Ray (`200m` Spatial Buffer):** Computes real driving paths via OSRM (`/api/route`) and scans every fixed speed camera, active live report, and historical hotspot within a 200-meter corridor along the polyline (`src/lib/geo.ts`), ordered by kilometer marker (`KM X.X`) with a `0–100` vigilance score (`CLEAR`, `CAUTION`, `HIGH ALERT`).
+- **Route X-Ray (`200m` Spatial Buffer) & Live Weather:** Computes real driving paths via OSRM (`/api/route`), scans every fixed speed camera, active live report, and hotspot within a 200-meter corridor along the polyline (`src/lib/geo.ts`), estimates ADM autoroute tolls (`src/lib/moroccoTolls.ts`), and checks live corridor fog, heavy rain, and crosswinds via keyless Open-Meteo (`/api/weather`).
+- **Live Intelligence Feeds (OSM + Optional Lufop + Experimental Waze):** Fetches live OpenStreetMap speed cameras (`node["highway"="speed_camera"]` & `relation["enforcement"="maxspeed"]`), optionally merges server-side Lufop cameras (`LUFOP_API_KEY`, deduplicated within `500m`), supports an optional toggleable Waze GeoRSS feed (`/api/feeds/waze` with graceful non-blocking fallback), and clusters historical reports into an empirical ambush heatmap (`/api/ambush`).
 - **Darija & French AI Parser (`gemini-3.5-flash-lite` + Deterministic Fallback):** Parses natural Moroccan Darija, Arabic script, and French (e.g., `"kayn radar f dakhla d selouane"` or `"mabin tazaghine w hoceima"`) via `/api/parse-report` with Web Speech API voice input, OSRM corridor midpoint estimation, and low-confidence protection against unrecognizable queries.
 - **Telegram Community Bot (`/api/telegram/webhook`):** Supports live alert submission (via Darija/French text or native Telegram Location pins with Inline Keyboard type selection) as well as **non-mutating `/check` road queries** (e.g. `/check tazaghine hoceima`, `"wach kayn chi radar f selouane?"`, `"واش كاين شي براج ف الدخلة د سلوان؟"`).
 - **Driver Co-Pilot Audio Mode (`src/lib/copilot.ts`):** Real-time GPS (`watchPosition`) and Screen Wake Lock tracking with ±65° forward-cone filtering, two-stage proximity warnings (`500m` early + `150m` imminent), overspeed alerts, synthesized Web Audio chimes + `speechSynthesis` (`FR` / `دارجة`), and an interactive **Simulate Drive** mode (`1x / 5x / 15x`) along any loaded route.
@@ -30,18 +31,19 @@
 TriqRadar separates data sources clearly so drivers know what is verified live vs. indicative:
 
 1. **Live Community Reports (`45 min` TTL):** Submitted directly by web users or via `@triqradar_ma_bot` (`via Telegram` tag). Confirmed by drivers (`+15 min`) or auto-expired after `goneVotes >= 3` or TTL expiration. `Direct` (Live Only) mode strictly excludes seeded demo items.
-2. **Fixed Speed Cameras (`Repères indicatifs (OSM / Communauté)`):** Fetched from OpenStreetMap Overpass (`node["highway"="speed_camera"]` across Morocco with 24h caching) and merged with curated indicative highway/national road reference points (`src/data/moroccoFixedRadars.ts`) when Overpass is rate-limited or unavailable.
-3. **Historical Ambush Zones (`Estimation communautaire`):** Static community-estimated hotspot corridors (`src/data/moroccoAmbushZones.ts`) with time-of-day probability windows (`Morning`, `Afternoon`, `Night`), explicitly labeled as community estimates rather than official telemetry.
+2. **Fixed Speed Cameras (`osm_verified`, `lufop_verified`, `community_estimate`):** Fetched from OpenStreetMap Overpass (`node["highway"="speed_camera"]` & `relation["enforcement"="maxspeed"]` across Morocco with 24h caching), optionally enriched server-side via Lufop (`LUFOP_API_KEY`), and merged with deduplicated indicative reference markers (`src/data/moroccoFixedRadars.ts`).
+3. **Empirical & Community Ambush Heatmap (`/api/ambush`):** Blends recent `mobile_radar` / `checkpoint` report clusters from the repository (`historical_telemetry` with sample counts) with baseline community-estimated corridors (`src/data/moroccoAmbushZones.ts`, tagged `community_estimate`).
+4. **Route Weather & Optional Waze Layer:** Weather pills come directly from Open-Meteo current conditions sampled along the route; experimental Waze alerts (`/api/feeds/waze`) render strictly read-only (`via Waze`) when toggled on and degrade gracefully without errors if blocked externally.
 
 ---
 
 ## Tech Stack & Architecture
 
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript (`strict: true`), Tailwind CSS v4
-- **Mapping & Geo:** Leaflet (`ssr: false`), OpenStreetMap Tiles (`Tactique` CSS dark-filtered & `Clair`), Esri World Imagery (`Satellite`), Nominatim Geocoding, OSRM Routing, custom Haversine & tangent-plane projection engine (`src/lib/geo.ts`)
-- **AI & Messaging:** Google Gemini (`gemini-3.5-flash-lite`) + deterministic regex/lexicon fallback (`src/lib/darijaParser.ts`), Telegram Bot API webhook (`src/lib/telegram.ts`)
+- **Mapping & Geo:** Leaflet (`ssr: false`), OpenStreetMap Tiles (`Tactique` CSS dark-filtered & `Clair`), Esri World Imagery (`Satellite`), Nominatim Geocoding, OSRM Routing, Open-Meteo Route Weather, custom Haversine & tangent-plane projection engine (`src/lib/geo.ts`)
+- **AI & Messaging:** Google Gemini (`gemini-3.5-flash-lite` text + audio) + deterministic regex/lexicon fallback (`src/lib/darijaParser.ts`), Telegram Bot API webhook (`src/lib/telegram.ts`)
 - **Database & Hosting:** Supabase PostgreSQL + RLS (`supabase/schema.sql`), Vercel Serverless Functions
-- **Testing:** Vitest (`tests/geo.test.ts`, `tests/darijaParser.test.ts`, `tests/copilot.test.ts`, `tests/telegram.test.ts`)
+- **Testing:** Vitest (`tests/geo.test.ts`, `tests/darijaParser.test.ts`, `tests/copilot.test.ts`, `tests/telegram.test.ts`, `tests/radars.test.ts`, `tests/phase1.test.ts`, `tests/phase2.test.ts`)
 
 ```text
 public/
@@ -51,10 +53,14 @@ src/
 │   ├── api/
 │   │   ├── geocode/route.ts              # Nominatim + Morocco local place lookup
 │   │   ├── route/route.ts                # OSRM routing proxy + alternatives
-│   │   ├── radars/fixed/route.ts         # Overpass speed_camera + 24h cache + fallback
+│   │   ├── radars/fixed/route.ts         # Overpass + optional Lufop + 24h cache + fallback
+│   │   ├── weather/route.ts              # Open-Meteo route hazard sampler (10m cache)
+│   │   ├── ambush/route.ts               # Empirical + curated ambush heatmap feed (5m cache)
+│   │   ├── feeds/waze/route.ts           # Optional Waze GeoRSS proxy (3m cache + 200 fallback)
 │   │   ├── reports/route.ts              # Active reports CRUD + Demo/Live mode
 │   │   ├── reports/[id]/vote/route.ts    # Confirm (+15m) / Gone (3x auto-expire)
 │   │   ├── parse-report/route.ts         # Gemini 3.5 Flash Lite + Darija parser
+│   │   ├── parse-voice/route.ts          # Gemini 3.5 Flash Lite audio report parser
 │   │   └── telegram/
 │   │       ├── webhook/route.ts          # Telegram updates, /check queries, location pins
 │   │       └── setup/route.ts            # Protected webhook registration helper
@@ -108,10 +114,14 @@ npm run build
 | :--- | :--- | :--- |
 | `/api/geocode?q=...` | `GET` | Morocco autocomplete via local lexicon + Nominatim (`countrycodes=ma`) |
 | `/api/route?fromLat=...&fromLng=...&toLat=...&toLng=...` | `GET` | OSRM driving route + alternative corridors |
-| `/api/radars/fixed` | `GET` | Overpass `speed_camera` feed (24h cached) + indicative dataset fallback |
+| `/api/radars/fixed` | `GET` | Overpass `speed_camera` + optional `LUFOP_API_KEY` (24h cached) + indicative dataset fallback |
+| `/api/weather?points=...` | `GET` | Open-Meteo route weather hazard check (fog, heavy rain, crosswind; 10m cache) |
+| `/api/ambush` | `GET` | Historical report cluster telemetry blended with curated ambush estimates (5m cache) |
+| `/api/feeds/waze` | `GET` | Optional Waze GeoRSS feed (3m cache; always returns HTTP 200 with graceful fallback) |
 | `/api/reports?mode=demo\|live` | `GET` / `POST` | List active reports (`45m` TTL) or create a new alert |
 | `/api/reports/[id]/vote` | `POST` | Vote `confirm` (`+15 min`) or `gone` (`>= 3` auto-expires) |
 | `/api/parse-report` | `POST` | Parse Darija/French text (`gemini-3.5-flash-lite` + fallback) & geocode |
+| `/api/parse-voice` | `POST` | Transcribe & parse Darija/French audio notes via `gemini-3.5-flash-lite` |
 | `/api/telegram/webhook` | `GET` / `POST` | Telegram Bot webhook (`x-telegram-bot-api-secret-token` verified) |
 | `/api/telegram/setup` | `POST` | Registers webhook URL & secret via Telegram `setWebhook` |
 
@@ -120,7 +130,7 @@ npm run build
 ## Production Setup (Supabase + Vercel + Telegram)
 
 1. **Supabase:** Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor to create `public.reports`, indexes, RLS policy, and Realtime publication.
-2. **Vercel:** Configure environment variables from [`.env.example`](.env.example) in Vercel Project Settings (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `GEMINI_API_KEY`, and optionally your public `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+2. **Vercel:** Configure environment variables from [`.env.example`](.env.example) in Vercel Project Settings (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `GEMINI_API_KEY`, plus optional server-only `LUFOP_API_KEY` and public `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
 3. **Telegram Webhook:** Run `npm run telegram:webhook` (or [`scripts/set-telegram-webhook.mjs`](scripts/set-telegram-webhook.mjs)) to bind `https://<your-domain>/api/telegram/webhook`.
 
 ---

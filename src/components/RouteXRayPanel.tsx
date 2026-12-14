@@ -7,6 +7,8 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  CloudFog,
+  CloudRain,
   Crosshair,
   Download,
   Flame,
@@ -19,8 +21,10 @@ import {
   PanelLeftOpen,
   Radar,
   RotateCcw,
+  Sun,
   ThumbsUp,
   Trash2,
+  Wind,
 } from "lucide-react";
 import {
   DarijaQuickReportBox,
@@ -43,6 +47,7 @@ import type {
   LiveReport,
   RouteOption,
   RoutePreset,
+  RouteWeatherSummary,
   RouteXRayResult,
   VehicleClass,
 } from "@/types/triq";
@@ -354,6 +359,8 @@ interface RouteXRayPanelProps {
   vehicleClass: VehicleClass;
   onChangeVehicleClass: (vehicleClass: VehicleClass) => void;
   tollEstimate: RouteTollEstimate | null;
+  weatherSummary?: RouteWeatherSummary | null;
+  loadingWeather?: boolean;
   offlineRoutes: OfflineSavedRoute[];
   isCurrentRouteSavedOffline: boolean;
   onSaveOfflineRoute: () => void;
@@ -410,6 +417,8 @@ export function RouteXRayPanel({
   vehicleClass,
   onChangeVehicleClass,
   tollEstimate,
+  weatherSummary = null,
+  loadingWeather = false,
   offlineRoutes,
   isCurrentRouteSavedOffline,
   onSaveOfflineRoute,
@@ -903,6 +912,144 @@ export function RouteXRayPanel({
                     </div>
                   </div>
 
+                  {/* Route Weather & Hazard Pills (Open-Meteo) */}
+                  {(loadingWeather ||
+                    (weatherSummary && weatherSummary.status === "ok")) && (
+                    <div className="mt-2.5 space-y-1.5">
+                      {loadingWeather && !weatherSummary ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-zinc-950/75 px-2.5 py-1.5 text-[11px] text-zinc-400">
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin text-zinc-500"
+                            strokeWidth={1.75}
+                          />
+                          <span>{t.weatherSectionLabel}...</span>
+                        </div>
+                      ) : (
+                        weatherSummary &&
+                        weatherSummary.status === "ok" &&
+                        weatherSummary.samples.length > 0 &&
+                        (() => {
+                          const hasFog =
+                            weatherSummary.hazards.includes("fog") ||
+                            weatherSummary.overallHazard === "fog";
+                          const hasRain =
+                            weatherSummary.hazards.includes("heavy_rain") ||
+                            weatherSummary.overallHazard === "heavy_rain";
+                          const hasWind =
+                            weatherSummary.hazards.includes("crosswind") ||
+                            weatherSummary.overallHazard === "crosswind";
+                          const hasAnyHazard = hasFog || hasRain || hasWind;
+                          const tempText =
+                            weatherSummary.minTempC === weatherSummary.maxTempC
+                              ? `${weatherSummary.minTempC}°C`
+                              : `${weatherSummary.minTempC}–${weatherSummary.maxTempC}°C`;
+                          const primaryLabel = hasFog
+                            ? t.weatherFog
+                            : hasRain
+                              ? t.weatherRain
+                              : hasWind
+                                ? t.weatherWind
+                                : t.weatherClear;
+
+                          return (
+                            <>
+                              <div
+                                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                                  hasAnyHazard
+                                    ? "border-amber-500/30 bg-amber-500/[0.07] text-amber-200"
+                                    : "border-white/[0.07] bg-zinc-950/75 text-zinc-300"
+                                }`}
+                              >
+                                <span className="flex items-center gap-1.5 font-medium">
+                                  {hasFog ? (
+                                    <CloudFog
+                                      className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                                      strokeWidth={1.75}
+                                    />
+                                  ) : hasRain ? (
+                                    <CloudRain
+                                      className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                                      strokeWidth={1.75}
+                                    />
+                                  ) : hasWind ? (
+                                    <Wind
+                                      className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                                      strokeWidth={1.75}
+                                    />
+                                  ) : (
+                                    <Sun
+                                      className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                                      strokeWidth={1.75}
+                                    />
+                                  )}
+                                  <span>{primaryLabel}</span>
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className="tabular-nums text-[10px] text-zinc-400"
+                                >
+                                  {tempText} · {weatherSummary.maxWindKmh} km/h
+                                </span>
+                              </div>
+
+                              {hasAnyHazard && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {weatherSummary.samples.map((sample, idx) => {
+                                    if (sample.hazard === "clear") {
+                                      return null;
+                                    }
+                                    const pct =
+                                      weatherSummary.samples.length <= 1
+                                        ? 0
+                                        : Math.round(
+                                            (idx /
+                                              (weatherSummary.samples.length -
+                                                1)) *
+                                              100,
+                                          );
+                                    const segmentLabel =
+                                      sample.hazard === "fog"
+                                        ? t.weatherFog
+                                        : sample.hazard === "heavy_rain"
+                                          ? t.weatherRain
+                                          : t.weatherWind;
+                                    return (
+                                      <span
+                                        key={`${idx}-${sample.lat}-${sample.lng}`}
+                                        className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/[0.06] px-2 py-0.5 text-[10px] text-amber-300"
+                                      >
+                                        {sample.hazard === "fog" ? (
+                                          <CloudFog
+                                            className="h-2.5 w-2.5 shrink-0"
+                                            strokeWidth={1.75}
+                                          />
+                                        ) : sample.hazard === "heavy_rain" ? (
+                                          <CloudRain
+                                            className="h-2.5 w-2.5 shrink-0"
+                                            strokeWidth={1.75}
+                                          />
+                                        ) : (
+                                          <Wind
+                                            className="h-2.5 w-2.5 shrink-0"
+                                            strokeWidth={1.75}
+                                          />
+                                        )}
+                                        <span className="tabular-nums font-medium">
+                                          {pct}%
+                                        </span>
+                                        <span>· {segmentLabel}</span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()
+                      )}
+                    </div>
+                  )}
+
                   {/* ADM Toll Estimate & Save Route Offline Row */}
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                     {tollEstimate ? (
@@ -1051,6 +1198,11 @@ export function RouteXRayPanel({
                                     {t.viaTelegramTag}
                                   </span>
                                 )}
+                                {hazard.source === "waze_live" && (
+                                  <span className="shrink-0 rounded border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.5 text-[9px] text-sky-300">
+                                    {t.viaWazeTag}
+                                  </span>
+                                )}
                               </div>
 
                               <div className="mt-0.5 line-clamp-2 text-[11px] text-zinc-400">
@@ -1062,23 +1214,29 @@ export function RouteXRayPanel({
                                   ±{hazard.distanceFromRouteMeters}m (
                                   {t.bufferTag})
                                 </span>
-                                {hazard.kind === "fixed_radar" && (
-                                  <span
-                                    className={`font-mono rounded border px-1.5 py-0.5 text-[9px] ${
-                                      hazard.fixedRadar?.verificationStatus ===
-                                        "osm_verified" ||
-                                      hazard.fixedRadar?.source === "osm"
+                                {hazard.kind === "fixed_radar" &&
+                                  (() => {
+                                    const status =
+                                      hazard.fixedRadar?.verificationStatus ??
+                                      (hazard.fixedRadar?.source === "osm"
+                                        ? "osm_verified"
+                                        : hazard.fixedRadar?.source === "lufop"
+                                          ? "lufop_verified"
+                                          : "community_estimate");
+                                    const badgeClass =
+                                      status === "osm_verified"
                                         ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
-                                        : "border-white/10 bg-zinc-950 text-zinc-400"
-                                    }`}
-                                  >
-                                    {hazard.fixedRadar?.verificationStatus ===
-                                      "osm_verified" ||
-                                    hazard.fixedRadar?.source === "osm"
-                                      ? "osm_verified"
-                                      : "community_estimate"}
-                                  </span>
-                                )}
+                                        : status === "lufop_verified"
+                                          ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300"
+                                          : "border-white/10 bg-zinc-950 text-zinc-400";
+                                    return (
+                                      <span
+                                        className={`font-mono rounded border px-1.5 py-0.5 text-[9px] ${badgeClass}`}
+                                      >
+                                        {status}
+                                      </span>
+                                    );
+                                  })()}
                                 {hazard.kind === "live_report" && (
                                   <span className="inline-flex items-center gap-1 tabular-nums text-zinc-400">
                                     <ThumbsUp

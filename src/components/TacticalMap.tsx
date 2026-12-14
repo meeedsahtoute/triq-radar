@@ -150,10 +150,13 @@ function createFixedRadarIcon(
   verificationStatus?: RadarVerificationStatus,
 ): L.DivIcon {
   const isOsm = verificationStatus === "osm_verified";
+  const isLufop = verificationStatus === "lufop_verified";
   const borderColor = isOsm
     ? "rgba(59,130,246,0.75)"
-    : "rgba(255,255,255,0.22)";
-  const iconColor = isOsm ? "#60a5fa" : "#a1a1aa";
+    : isLufop
+      ? "rgba(16,185,129,0.75)"
+      : "rgba(255,255,255,0.22)";
+  const iconColor = isOsm ? "#60a5fa" : isLufop ? "#34d399" : "#a1a1aa";
 
   if (typeof speedLimit === "number") {
     return L.divIcon({
@@ -171,7 +174,7 @@ function createFixedRadarIcon(
     className: "",
     iconSize: [22, 22],
     iconAnchor: [11, 11],
-    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:${isOsm ? "#60a5fa" : "#d4d4d8"};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:${isOsm ? "#60a5fa" : isLufop ? "#34d399" : "#d4d4d8"};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
       ${CAMERA_GLYPH}
     </div>`,
   });
@@ -523,7 +526,11 @@ export function TacticalMap({
         icon: createFixedRadarIcon(
           effectiveSpeed,
           radar.verificationStatus ??
-            (radar.source === "osm" ? "osm_verified" : "community_estimate"),
+            (radar.source === "osm"
+              ? "osm_verified"
+              : radar.source === "lufop"
+                ? "lufop_verified"
+                : "community_estimate"),
         ),
       });
       marker.on("click", () => {
@@ -765,27 +772,34 @@ export function TacticalMap({
                     );
                   })()}
                   {(() => {
-                    const isOsmVerified =
-                      resolvedPopupData.radar.verificationStatus ===
-                        "osm_verified" ||
-                      resolvedPopupData.radar.source === "osm";
+                    const status: RadarVerificationStatus =
+                      resolvedPopupData.radar.verificationStatus ??
+                      (resolvedPopupData.radar.source === "osm"
+                        ? "osm_verified"
+                        : resolvedPopupData.radar.source === "lufop"
+                          ? "lufop_verified"
+                          : "community_estimate");
+                    const badgeClass =
+                      status === "osm_verified"
+                        ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                        : status === "lufop_verified"
+                          ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300"
+                          : "border-white/10 bg-zinc-900/80 text-zinc-400";
+                    const label =
+                      status === "osm_verified"
+                        ? t.fixedRadarSourceOsm
+                        : status === "lufop_verified"
+                          ? t.fixedRadarSourceLufop
+                          : t.fixedRadarSourceCurated;
                     return (
                       <>
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                            isOsmVerified
-                              ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
-                              : "border-white/10 bg-zinc-900/80 text-zinc-400"
-                          }`}
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}
                         >
-                          {isOsmVerified
-                            ? t.fixedRadarSourceOsm
-                            : t.fixedRadarSourceCurated}
+                          {label}
                         </span>
                         <span className="font-mono rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 text-[9px] text-zinc-400">
-                          {isOsmVerified
-                            ? "osm_verified"
-                            : "community_estimate"}
+                          {status}
                         </span>
                       </>
                     );
@@ -821,7 +835,13 @@ export function TacticalMap({
                 <div className="space-y-1.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-medium uppercase tracking-wider text-amber-300">
-                      {t.ambushEstimationTag}
+                      {resolvedPopupData.zone.dataOrigin === "historical_telemetry"
+                        ? `${t.ambushTelemetryTag}${
+                            typeof resolvedPopupData.zone.sampleCount === "number"
+                              ? ` · ${resolvedPopupData.zone.sampleCount} ${t.ambushSamplesLabel}`
+                              : ""
+                          }`
+                        : t.ambushEstimationTag}
                     </span>
                     <span className="tabular-nums text-[12px] font-semibold text-amber-300">
                       {resolvedPopupData.zone.probabilities[timeFilter]}%
@@ -865,6 +885,11 @@ export function TacticalMap({
                       {resolvedPopupData.report.source === "telegram" && (
                         <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
                           {t.viaTelegramTag}
+                        </span>
+                      )}
+                      {resolvedPopupData.report.source === "waze_live" && (
+                        <span className="rounded border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                          {t.viaWazeTag}
                         </span>
                       )}
                     </div>
@@ -923,33 +948,42 @@ export function TacticalMap({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={votingId === resolvedPopupData.report.id}
-                    onClick={() =>
-                      handleVote(resolvedPopupData.report.id, "confirm")
-                    }
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/90 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 transition hover:bg-zinc-700/80 disabled:opacity-50"
-                  >
-                    <ThumbsUp className="h-3 w-3 text-emerald-400" strokeWidth={1.75} />
-                    <span>{t.stillThereBtn}</span>
-                    <span className="tabular-nums text-[10px] text-zinc-400">
-                      +15m
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={votingId === resolvedPopupData.report.id}
-                    onClick={() =>
-                      handleVote(resolvedPopupData.report.id, "gone")
-                    }
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
-                  >
-                    <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
-                    <span>{t.goneBtn}</span>
-                  </button>
-                </div>
+                {resolvedPopupData.report.source === "waze_live" ? (
+                  <div className="rounded-lg border border-white/[0.08] bg-zinc-900/70 px-2.5 py-1.5 text-center text-[11px] text-zinc-400">
+                    {t.wazeReadOnlyNote}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={votingId === resolvedPopupData.report.id}
+                      onClick={() =>
+                        handleVote(resolvedPopupData.report.id, "confirm")
+                      }
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/90 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 transition hover:bg-zinc-700/80 disabled:opacity-50"
+                    >
+                      <ThumbsUp
+                        className="h-3 w-3 text-emerald-400"
+                        strokeWidth={1.75}
+                      />
+                      <span>{t.stillThereBtn}</span>
+                      <span className="tabular-nums text-[10px] text-zinc-400">
+                        +15m
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={votingId === resolvedPopupData.report.id}
+                      onClick={() =>
+                        handleVote(resolvedPopupData.report.id, "gone")
+                      }
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                    >
+                      <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
+                      <span>{t.goneBtn}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>,

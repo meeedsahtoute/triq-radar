@@ -102,6 +102,11 @@ export function LiveAlertsList({
                           {t.viaTelegramTag}
                         </span>
                       )}
+                      {report.source === "waze_live" && (
+                        <span className="rounded border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                          {t.viaWazeTag}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1 text-[13px] font-medium text-zinc-100">
                       <MapPin
@@ -139,29 +144,35 @@ export function LiveAlertsList({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={votingId === report.id}
-                  onClick={() => handleVote(report.id, "confirm")}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700/80 disabled:opacity-50"
-                >
-                  <ThumbsUp
-                    className="h-3 w-3 text-emerald-400"
-                    strokeWidth={1.75}
-                  />
-                  <span className="tabular-nums">{report.confirmations}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={votingId === report.id}
-                  onClick={() => handleVote(report.id, "gone")}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
-                >
-                  <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
-                  <span className="tabular-nums">{report.goneVotes}/3</span>
-                </button>
-              </div>
+              {report.source === "waze_live" ? (
+                <span className="text-[10px] text-zinc-500">
+                  {t.wazeReadOnlyNote}
+                </span>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={votingId === report.id}
+                    onClick={() => handleVote(report.id, "confirm")}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700/80 disabled:opacity-50"
+                  >
+                    <ThumbsUp
+                      className="h-3 w-3 text-emerald-400"
+                      strokeWidth={1.75}
+                    />
+                    <span className="tabular-nums">{report.confirmations}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={votingId === report.id}
+                    onClick={() => handleVote(report.id, "gone")}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                  >
+                    <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
+                    <span className="tabular-nums">{report.goneVotes}/3</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );

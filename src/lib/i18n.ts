@@ -132,6 +132,18 @@ export interface Translations {
   copilotVisualFlash: string;
   copilotAverageZoneLabel: string;
   copilotRemainingSuffix: string;
+  layerWaze: string;
+  viaWazeTag: string;
+  wazeReadOnlyNote: string;
+  fixedRadarSourceLufop: string;
+  ambushTelemetryTag: string;
+  ambushSamplesLabel: string;
+  weatherSectionLabel: string;
+  weatherFog: string;
+  weatherRain: string;
+  weatherWind: string;
+  weatherClear: string;
+  weatherUnavailable: string;
 }
 
 export const I18N: Record<Language, Translations> = {
@@ -298,6 +310,18 @@ export const I18N: Record<Language, Translations> = {
     copilotVisualFlash: "Flash écran",
     copilotAverageZoneLabel: "Zone Tronçon",
     copilotRemainingSuffix: "restants",
+    layerWaze: "Flux Waze (expérimental)",
+    viaWazeTag: "via Waze",
+    wazeReadOnlyNote: "Flux externe lecture seule",
+    fixedRadarSourceLufop: "Lufop vérifié",
+    ambushTelemetryTag: "Télémétrie historique",
+    ambushSamplesLabel: "signalements",
+    weatherSectionLabel: "Météo trajet",
+    weatherFog: "Brouillard dense",
+    weatherRain: "Pluie / Orage",
+    weatherWind: "Vent fort",
+    weatherClear: "Temps dégagé",
+    weatherUnavailable: "Météo indisponible",
   },
   dar: {
     appName: "TriqRadar",
@@ -461,5 +485,17 @@ export const I18N: Record<Language, Translations> = {
     copilotVisualFlash: "ومضة تنبيه",
     copilotAverageZoneLabel: "مراقبة السرعة المتوسطة",
     copilotRemainingSuffix: "متبقي",
+    layerWaze: "بلاغات Waze (تجريبي)",
+    viaWazeTag: "عبر Waze",
+    wazeReadOnlyNote: "معطيات خارجية للقراءة فقط",
+    fixedRadarSourceLufop: "Lufop موثق",
+    ambushTelemetryTag: "بيانات تاريخية مسجلة",
+    ambushSamplesLabel: "بلاغات",
+    weatherSectionLabel: "طقس الطريق",
+    weatherFog: "ضباب كثيف",
+    weatherRain: "شتا قوية / رعد",
+    weatherWind: "ريح قوية",
+    weatherClear: "جو صافي",
+    weatherUnavailable: "بيانات الطقس ما متوفراش",
   },
 };

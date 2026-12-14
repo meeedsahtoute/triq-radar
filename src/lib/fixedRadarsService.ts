@@ -5,6 +5,7 @@ import { resolveWritableDataDir } from "@/lib/dataDir";
 import { haversineDistanceMeters } from "@/lib/geo";
 import type { FixedRadar, FixedRadarKind } from "@/types/triq";
 
+const LUFOP_ENDPOINT = "https://api.lufop.net/api";
 const OVERPASS_ENDPOINTS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass-api.de/api/interpreter",
@@ -43,24 +44,31 @@ interface OverpassResponse {
 interface FixedRadarCachePayload {
   cachedAt: number;
   osmRadars: FixedRadar[];
+  lufopRadars?: FixedRadar[];
 }
 
 export interface FixedRadarsFeedResult {
   radars: FixedRadar[];
   osmCount: number;
+  lufopCount: number;
   curatedCount: number;
   communityEstimateCount: number;
   totalCount: number;
   cachedAt: number;
   sourceStatus:
     | "cached_osm_and_curated"
+    | "cached_osm_lufop_and_curated"
+    | "cached_lufop_and_curated"
     | "overpass_and_curated"
+    | "overpass_lufop_and_curated"
+    | "lufop_and_curated"
     | "curated_fallback";
 }
 
 export interface GetFixedRadarsOptions {
   maxOverpassTimeoutMs?: number;
   skipLiveOverpass?: boolean;
+  skipLiveLufop?: boolean;
 }
 
 let memoryCache: FixedRadarCachePayload | null = null;
@@ -175,56 +183,98 @@ function resolveElementCoords(
   return null;
 }
 
+function enrichFixedRadarFromCurated(
+  radar: FixedRadar,
+  genericName: string,
+  source: FixedRadar["source"],
+  verificationStatus: FixedRadar["verificationStatus"],
+): FixedRadar {
+  const nearestCurated = MOROCCO_FIXED_RADARS.find(
+    (cur) =>
+      haversineDistanceMeters(
+        { lat: cur.lat, lng: cur.lng },
+        { lat: radar.lat, lng: radar.lng },
+      ) <= OSM_DEDUP_RADIUS_METERS,
+  );
+
+  const hasGenericName = radar.name === genericName;
+  const dirMeta = parseDirectionMetadata(
+    radar.direction ?? nearestCurated?.direction,
+  );
+
+  return {
+    ...radar,
+    name: hasGenericName && nearestCurated ? nearestCurated.name : radar.name,
+    road:
+      radar.road === "Route Nationale / Autoroute" && nearestCurated
+        ? nearestCurated.road
+        : radar.road,
+    city:
+      radar.city === "Maroc" && nearestCurated ? nearestCurated.city : radar.city,
+    ...(typeof radar.bearingDeg === "number"
+      ? { bearingDeg: radar.bearingDeg }
+      : typeof dirMeta.bearingDeg === "number"
+        ? { bearingDeg: dirMeta.bearingDeg }
+        : {}),
+    ...(typeof radar.bidirectional === "boolean"
+      ? { bidirectional: radar.bidirectional }
+      : typeof dirMeta.bidirectional === "boolean"
+        ? { bidirectional: dirMeta.bidirectional }
+        : {}),
+    source,
+    verificationStatus,
+  };
+}
+
 /**
- * Merges live OSM speed cameras (`osm_verified`) with unverified curated
- * reference markers (`community_estimate`), deduplicating any curated marker
- * within 500m of a real OSM camera.
+ * Merges live OSM speed cameras (`osm_verified`), optional Lufop cameras
+ * (`lufop_verified`), and unverified curated reference markers
+ * (`community_estimate`), deduplicating within 500m (`osm` > `lufop` > `curated`).
  */
-export function mergeAndTagRadars(osmRadars: FixedRadar[]): FixedRadar[] {
-  const verifiedOsm: FixedRadar[] = osmRadars.map((osm) => {
-    const nearestCurated = MOROCCO_FIXED_RADARS.find(
-      (cur) =>
-        haversineDistanceMeters(
-          { lat: cur.lat, lng: cur.lng },
-          { lat: osm.lat, lng: osm.lng },
-        ) <= OSM_DEDUP_RADIUS_METERS,
+export function mergeAndTagRadars(
+  osmRadars: FixedRadar[],
+  lufopRadars: FixedRadar[] = [],
+): FixedRadar[] {
+  const verifiedOsm: FixedRadar[] = osmRadars.map((osm) =>
+    enrichFixedRadarFromCurated(
+      osm,
+      "Radar Fixe OSM",
+      "osm",
+      "osm_verified",
+    ),
+  );
+
+  const seenLufopIds = new Set<string>();
+  const verifiedLufop: FixedRadar[] = lufopRadars
+    .filter((lufop) => {
+      if (seenLufopIds.has(lufop.id)) return false;
+      seenLufopIds.add(lufop.id);
+      return !verifiedOsm.some(
+        (osm) =>
+          haversineDistanceMeters(
+            { lat: lufop.lat, lng: lufop.lng },
+            { lat: osm.lat, lng: osm.lng },
+          ) <= OSM_DEDUP_RADIUS_METERS,
+      );
+    })
+    .map((lufop) =>
+      enrichFixedRadarFromCurated(
+        lufop,
+        "Radar Fixe Lufop",
+        "lufop",
+        "lufop_verified",
+      ),
     );
 
-      const hasGenericName = osm.name === "Radar Fixe OSM";
-      const dirMeta = parseDirectionMetadata(
-        osm.direction ?? nearestCurated?.direction,
-      );
-      return {
-        ...osm,
-        name: hasGenericName && nearestCurated ? nearestCurated.name : osm.name,
-        road:
-          osm.road === "Route Nationale / Autoroute" && nearestCurated
-            ? nearestCurated.road
-            : osm.road,
-        city:
-          osm.city === "Maroc" && nearestCurated ? nearestCurated.city : osm.city,
-        ...(typeof osm.bearingDeg === "number"
-          ? { bearingDeg: osm.bearingDeg }
-          : typeof dirMeta.bearingDeg === "number"
-            ? { bearingDeg: dirMeta.bearingDeg }
-            : {}),
-        ...(typeof osm.bidirectional === "boolean"
-          ? { bidirectional: osm.bidirectional }
-          : typeof dirMeta.bidirectional === "boolean"
-            ? { bidirectional: dirMeta.bidirectional }
-            : {}),
-        source: "osm",
-        verificationStatus: "osm_verified",
-      };
-  });
+  const verifiedAnchors = [...verifiedOsm, ...verifiedLufop];
 
   const communityEstimates: FixedRadar[] = MOROCCO_FIXED_RADARS.filter(
     (cur) =>
-      !verifiedOsm.some(
-        (osm) =>
+      !verifiedAnchors.some(
+        (anchor) =>
           haversineDistanceMeters(
             { lat: cur.lat, lng: cur.lng },
-            { lat: osm.lat, lng: osm.lng },
+            { lat: anchor.lat, lng: anchor.lng },
           ) <= OSM_DEDUP_RADIUS_METERS,
       ),
   ).map((cur) => {
@@ -242,7 +292,7 @@ export function mergeAndTagRadars(osmRadars: FixedRadar[]): FixedRadar[] {
     };
   });
 
-  return [...verifiedOsm, ...communityEstimates];
+  return [...verifiedOsm, ...verifiedLufop, ...communityEstimates];
 }
 
 async function readDiskCache(
@@ -251,15 +301,19 @@ async function readDiskCache(
   try {
     const raw = await fs.readFile(getCacheFilePath(), "utf8");
     const parsed = JSON.parse(raw) as Partial<FixedRadarCachePayload>;
+    const osmRadars = Array.isArray(parsed.osmRadars) ? parsed.osmRadars : [];
+    const lufopRadars = Array.isArray(parsed.lufopRadars)
+      ? parsed.lufopRadars
+      : [];
     if (
       typeof parsed.cachedAt === "number" &&
       nowMs - parsed.cachedAt < CACHE_TTL_MS &&
-      Array.isArray(parsed.osmRadars) &&
-      parsed.osmRadars.length > 0
+      (osmRadars.length > 0 || lufopRadars.length > 0)
     ) {
       return {
         cachedAt: parsed.cachedAt,
-        osmRadars: parsed.osmRadars,
+        osmRadars,
+        lufopRadars,
       };
     }
   } catch {
@@ -381,81 +435,276 @@ export async function fetchOsmRadarsFromOverpass(
   return null;
 }
 
+interface RawLufopRadar {
+  id?: string | number;
+  lat?: string | number;
+  latitude?: string | number;
+  lng?: string | number;
+  lon?: string | number;
+  longitude?: string | number;
+  vitesse?: string | number;
+  speedLimit?: string | number;
+  speed?: string | number;
+  maxspeed?: string | number;
+  nom?: string;
+  name?: string;
+  label?: string;
+  type?: string;
+  kind?: string;
+  route?: string;
+  road?: string;
+  axe?: string;
+  ville?: string;
+  city?: string;
+  commune?: string;
+  direction?: string | number;
+  sens?: string | number;
+  azimut?: string | number;
+  bearing?: string | number;
+}
+
+function toFiniteNumber(val: string | number | undefined): number | null {
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val === "string") {
+    const parsed = Number.parseFloat(val.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/**
+ * Fetches Morocco speed cameras from Lufop's open API when `LUFOP_API_KEY` is configured.
+ * Strictly server-side; returns `null` cleanly if unconfigured or unreachable.
+ */
+export async function fetchLufopMoroccoRadars(
+  apiKey?: string,
+  timeoutMs: number = 12_000,
+): Promise<FixedRadar[] | null> {
+  const key = (apiKey ?? process.env.LUFOP_API_KEY)?.trim();
+  if (!key) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const url = `${LUFOP_ENDPOINT}?key=${encodeURIComponent(key)}&pays=maroc&format=json`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": "TriqRadar/1.0 (+https://triq-radar.vercel.app)",
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+
+    if (!response.ok) return null;
+
+    const payload = (await response.json()) as unknown;
+    const rows: unknown[] = Array.isArray(payload)
+      ? payload
+      : payload && typeof payload === "object"
+        ? ((
+            payload as {
+              radars?: unknown[];
+              items?: unknown[];
+              results?: unknown[];
+              data?: unknown[];
+            }
+          ).radars ??
+          (payload as { items?: unknown[] }).items ??
+          (payload as { results?: unknown[] }).results ??
+          (payload as { data?: unknown[] }).data ??
+          [])
+        : [];
+
+    const radars: FixedRadar[] = [];
+    for (const item of rows) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as RawLufopRadar;
+      const lat = toFiniteNumber(row.lat ?? row.latitude);
+      const lng = toFiniteNumber(row.lng ?? row.lon ?? row.longitude);
+      if (
+        lat === null ||
+        lng === null ||
+        lat < 27 ||
+        lat > 36.5 ||
+        lng < -13.5 ||
+        lng > -0.5
+      ) {
+        continue;
+      }
+
+      const rawType = String(row.type ?? row.kind ?? "");
+      const name =
+        row.nom?.trim() ||
+        row.name?.trim() ||
+        row.label?.trim() ||
+        "Radar Fixe Lufop";
+      const road =
+        row.route?.trim() ||
+        row.road?.trim() ||
+        row.axe?.trim() ||
+        "Route Nationale / Autoroute";
+      const city =
+        row.ville?.trim() ||
+        row.city?.trim() ||
+        row.commune?.trim() ||
+        "Maroc";
+      const speedRaw =
+        row.vitesse ?? row.speedLimit ?? row.speed ?? row.maxspeed;
+      const speed =
+        speedRaw !== undefined ? parseSpeedLimit(String(speedRaw)) : undefined;
+      const rawDir =
+        row.direction ?? row.sens ?? row.azimut ?? row.bearing;
+      const directionStr =
+        rawDir !== undefined && String(rawDir).trim().length > 0
+          ? String(rawDir).trim()
+          : undefined;
+      const dirMeta = parseDirectionMetadata(directionStr);
+      const radarKind = inferFixedRadarKind(
+        { enforcement: rawType.toLowerCase(), "camera:type": rawType },
+        `${name} ${rawType}`,
+      );
+
+      radars.push({
+        id: `lufop-${row.id ?? `${lat.toFixed(5)}-${lng.toFixed(5)}`}`,
+        lat,
+        lng,
+        name,
+        road,
+        city,
+        radarKind,
+        ...(typeof dirMeta.bearingDeg === "number"
+          ? { bearingDeg: dirMeta.bearingDeg }
+          : {}),
+        ...(typeof dirMeta.bidirectional === "boolean"
+          ? { bidirectional: dirMeta.bidirectional }
+          : radarKind === "tourelle" || radarKind === "autonomous"
+            ? { bidirectional: true }
+            : {}),
+        ...(typeof speed === "number" ? { speedLimit: speed } : {}),
+        ...(directionStr ? { direction: directionStr } : {}),
+        source: "lufop",
+        verificationStatus: "lufop_verified",
+      });
+    }
+
+    return radars.length > 0 ? radars : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildFeedResult(
+  osmRadars: FixedRadar[],
+  lufopRadars: FixedRadar[],
+  cachedAt: number,
+  fromCache: boolean,
+): FixedRadarsFeedResult {
+  const radars = mergeAndTagRadars(osmRadars, lufopRadars);
+  const osmCount = radars.filter(
+    (r) => r.verificationStatus === "osm_verified",
+  ).length;
+  const lufopCount = radars.filter(
+    (r) => r.verificationStatus === "lufop_verified",
+  ).length;
+  const communityEstimateCount = radars.filter(
+    (r) => r.verificationStatus === "community_estimate",
+  ).length;
+
+  let sourceStatus: FixedRadarsFeedResult["sourceStatus"] = "curated_fallback";
+  if (fromCache) {
+    if (osmCount > 0 && lufopCount > 0) {
+      sourceStatus = "cached_osm_lufop_and_curated";
+    } else if (osmCount > 0) {
+      sourceStatus = "cached_osm_and_curated";
+    } else if (lufopCount > 0) {
+      sourceStatus = "cached_lufop_and_curated";
+    }
+  } else {
+    if (osmCount > 0 && lufopCount > 0) {
+      sourceStatus = "overpass_lufop_and_curated";
+    } else if (osmCount > 0) {
+      sourceStatus = "overpass_and_curated";
+    } else if (lufopCount > 0) {
+      sourceStatus = "lufop_and_curated";
+    }
+  }
+
+  return {
+    radars,
+    osmCount,
+    lufopCount,
+    curatedCount: MOROCCO_FIXED_RADARS.length,
+    communityEstimateCount,
+    totalCount: radars.length,
+    cachedAt,
+    sourceStatus,
+  };
+}
+
 export async function getFixedRadarsFeed(
   options?: GetFixedRadarsOptions,
 ): Promise<FixedRadarsFeedResult> {
   const nowMs = Date.now();
+  const cachedLufop = memoryCache?.lufopRadars ?? [];
 
   if (
     memoryCache &&
-    memoryCache.osmRadars.length > 0 &&
+    (memoryCache.osmRadars.length > 0 || cachedLufop.length > 0) &&
     nowMs - memoryCache.cachedAt < CACHE_TTL_MS
   ) {
-    const radars = mergeAndTagRadars(memoryCache.osmRadars);
-    return {
-      radars,
-      osmCount: memoryCache.osmRadars.length,
-      curatedCount: MOROCCO_FIXED_RADARS.length,
-      communityEstimateCount: radars.filter(
-        (r) => r.verificationStatus === "community_estimate",
-      ).length,
-      totalCount: radars.length,
-      cachedAt: memoryCache.cachedAt,
-      sourceStatus: "cached_osm_and_curated",
-    };
+    return buildFeedResult(
+      memoryCache.osmRadars,
+      cachedLufop,
+      memoryCache.cachedAt,
+      true,
+    );
   }
 
   const diskCache = await readDiskCache(nowMs);
   if (diskCache) {
     memoryCache = diskCache;
-    const radars = mergeAndTagRadars(diskCache.osmRadars);
-    return {
-      radars,
-      osmCount: diskCache.osmRadars.length,
-      curatedCount: MOROCCO_FIXED_RADARS.length,
-      communityEstimateCount: radars.filter(
-        (r) => r.verificationStatus === "community_estimate",
-      ).length,
-      totalCount: radars.length,
-      cachedAt: diskCache.cachedAt,
-      sourceStatus: "cached_osm_and_curated",
-    };
-  }
-
-  const skipNetwork =
-    options?.skipLiveOverpass ?? process.env.VITEST === "true";
-
-  if (!skipNetwork) {
-    const osmRadars = await fetchOsmRadarsFromOverpass(
-      options?.maxOverpassTimeoutMs ?? 36_000,
+    return buildFeedResult(
+      diskCache.osmRadars,
+      diskCache.lufopRadars ?? [],
+      diskCache.cachedAt,
+      true,
     );
-    if (osmRadars && osmRadars.length > 0) {
-      const payload: FixedRadarCachePayload = { cachedAt: nowMs, osmRadars };
-      memoryCache = payload;
-      await writeDiskCache(payload);
-      const radars = mergeAndTagRadars(osmRadars);
-      return {
-        radars,
-        osmCount: osmRadars.length,
-        curatedCount: MOROCCO_FIXED_RADARS.length,
-        communityEstimateCount: radars.filter(
-          (r) => r.verificationStatus === "community_estimate",
-        ).length,
-        totalCount: radars.length,
-        cachedAt: nowMs,
-        sourceStatus: "overpass_and_curated",
-      };
-    }
   }
 
-  const fallbackRadars = mergeAndTagRadars([]);
-  return {
-    radars: fallbackRadars,
-    osmCount: 0,
-    curatedCount: fallbackRadars.length,
-    communityEstimateCount: fallbackRadars.length,
-    totalCount: fallbackRadars.length,
-    cachedAt: nowMs,
-    sourceStatus: "curated_fallback",
-  };
+  const skipOsmNetwork =
+    options?.skipLiveOverpass ?? process.env.VITEST === "true";
+  const skipLufopNetwork =
+    options?.skipLiveLufop ??
+    options?.skipLiveOverpass ??
+    process.env.VITEST === "true";
+
+  const [osmRadars, lufopRadars] = await Promise.all([
+    skipOsmNetwork
+      ? Promise.resolve(null)
+      : fetchOsmRadarsFromOverpass(options?.maxOverpassTimeoutMs ?? 36_000),
+    skipLufopNetwork
+      ? Promise.resolve(null)
+      : fetchLufopMoroccoRadars(undefined, 12_000),
+  ]);
+
+  const resolvedOsm = osmRadars ?? [];
+  const resolvedLufop = lufopRadars ?? [];
+
+  if (resolvedOsm.length > 0 || resolvedLufop.length > 0) {
+    const payload: FixedRadarCachePayload = {
+      cachedAt: nowMs,
+      osmRadars: resolvedOsm,
+      lufopRadars: resolvedLufop,
+    };
+    memoryCache = payload;
+    await writeDiskCache(payload);
+    return buildFeedResult(resolvedOsm, resolvedLufop, nowMs, false);
+  }
+
+  return buildFeedResult([], [], nowMs, false);
 }

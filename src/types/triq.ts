@@ -13,7 +13,10 @@ export interface LatLng {
   lng: number;
 }
 
-export type RadarVerificationStatus = "osm_verified" | "community_estimate";
+export type RadarVerificationStatus =
+  | "osm_verified"
+  | "lufop_verified"
+  | "community_estimate";
 
 export type FixedRadarKind =
   | "standard"
@@ -35,7 +38,7 @@ export interface FixedRadar {
   bidirectional?: boolean;
   bearingDeg?: number;
   segmentLengthMeters?: number;
-  source: "osm" | "curated";
+  source: "osm" | "lufop" | "curated";
   verificationStatus?: RadarVerificationStatus;
 }
 
@@ -50,7 +53,7 @@ export type LiveReportType =
   | "traffic"
   | "hazard";
 
-export type LiveReportSource = "web" | "telegram";
+export type LiveReportSource = "web" | "telegram" | "waze_live";
 
 export interface LiveReport {
   id: string;
@@ -83,6 +86,36 @@ export interface AmbushZone {
   peakWindow: string;
   descriptionFr: string;
   descriptionDar: string;
+  dataOrigin?: "historical_telemetry" | "community_estimate";
+  sampleCount?: number;
+}
+
+export type RouteWeatherHazardKind =
+  | "fog"
+  | "heavy_rain"
+  | "crosswind"
+  | "clear";
+
+export interface RouteWeatherSample {
+  lat: number;
+  lng: number;
+  temperatureC: number;
+  weatherCode: number;
+  windSpeedKmh: number;
+  visibilityMeters?: number;
+  hazard: RouteWeatherHazardKind;
+}
+
+export interface RouteWeatherSummary {
+  status: "ok" | "unavailable";
+  overallHazard: RouteWeatherHazardKind;
+  hazards: RouteWeatherHazardKind[];
+  samples: RouteWeatherSample[];
+  maxWindKmh: number;
+  minVisibilityMeters?: number;
+  minTempC: number;
+  maxTempC: number;
+  fetchedAt: number;
 }
 
 export interface GeocodedPlace {

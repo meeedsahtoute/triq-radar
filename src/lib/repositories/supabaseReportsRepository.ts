@@ -258,4 +258,27 @@ export class SupabaseReportsRepository implements ReportsRepository {
     this.demoVotes.clear();
     return this.listActive("demo", nowMs);
   }
+
+  async listRecentForHeatmap(
+    daysBack: number = 30,
+    nowMs: number = Date.now(),
+  ): Promise<LiveReport[]> {
+    const cutoffIso = new Date(
+      nowMs - daysBack * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const { data, error } = await this.client
+      .from("reports")
+      .select(
+        "id,type,lat,lng,label,note,speed_limit,source,confirmations,gone_votes,created_at,expires_at",
+      )
+      .gte("created_at", cutoffIso)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+
+    if (error) {
+      throw new Error(`Supabase listRecentForHeatmap failed: ${error.message}`);
+    }
+
+    return ((data ?? []) as SupabaseReportRow[]).map(rowToLiveReport);
+  }
 }
