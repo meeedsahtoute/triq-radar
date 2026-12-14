@@ -467,7 +467,7 @@ export function RouteXRayPanel({
   if (desktopCollapsed) {
     return (
       <>
-        <div className="pointer-events-auto fixed start-4 top-4 z-[850] hidden items-center gap-2 rounded-xl border border-white/[0.08] bg-[#111114]/92 px-3 py-2 shadow-lg backdrop-blur-md md:flex">
+        <div className="triq-glass pointer-events-auto fixed start-4 top-4 z-[850] hidden items-center gap-2 rounded-xl px-3 py-2 md:flex">
           <button
             type="button"
             onClick={onToggleDesktopCollapsed}
@@ -500,7 +500,7 @@ export function RouteXRayPanel({
           ? { transform: `translateY(${dragDeltaY * 0.35}px)` }
           : undefined
       }
-      className={`pointer-events-auto fixed z-[850] flex flex-col border border-white/[0.09] bg-[#111114]/94 shadow-2xl backdrop-blur-xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+      className={`triq-glass pointer-events-auto fixed z-[850] flex flex-col transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
         bottom-0 inset-x-0 rounded-t-2xl md:bottom-auto md:inset-x-auto md:start-4 md:top-4 md:w-[372px] md:max-h-[calc(100dvh-32px)] md:rounded-2xl
         ${mobileExpanded ? "h-[78dvh] md:h-[calc(100dvh-32px)]" : "h-[138px] md:h-[calc(100dvh-32px)]"}`}
     >

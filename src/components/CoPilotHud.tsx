@@ -159,7 +159,7 @@ export function CoPilotHud({
       aria-label={t.copilotTitle}
       className="pointer-events-auto fixed inset-x-3 top-[64px] z-[880] md:inset-x-auto md:end-4 md:top-16 md:w-[348px]"
     >
-      <div className="overflow-hidden rounded-2xl border border-white/12 bg-[#111114]/95 shadow-2xl backdrop-blur-xl">
+      <div className="triq-glass overflow-hidden rounded-2xl">
         {/* Header Bar */}
         <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5">
           <div className="flex items-center gap-2">

@@ -58,6 +58,8 @@ const DynamicTacticalMap = dynamic(
 export function TriqRadarApp() {
   const [language, setLanguage] = useState<Language>("fr");
   const [basemap, setBasemap] = useState<BasemapStyle>("dark");
+  const [is3D, setIs3D] = useState<boolean>(true);
+  const [mapBearing, setMapBearing] = useState<number>(-12);
   const [showFixed, setShowFixed] = useState(true);
   const [showLive, setShowLive] = useState(true);
   const [showAmbush, setShowAmbush] = useState(true);
@@ -895,6 +897,8 @@ export function TriqRadarApp() {
       {/* Full-bleed Map Canvas */}
       <DynamicTacticalMap
         basemap={basemap}
+        is3D={is3D}
+        onBearingChange={setMapBearing}
         routes={routes}
         selectedRouteIndex={selectedRouteIndex}
         onSelectRouteIndex={setSelectedRouteIndex}
@@ -950,6 +954,12 @@ export function TriqRadarApp() {
         onToggleCoPilot={handleToggleCoPilot}
         basemap={basemap}
         onChangeBasemap={setBasemap}
+        is3D={is3D}
+        onToggle3D={() => setIs3D((v) => !v)}
+        mapBearing={mapBearing}
+        onResetNorth={() =>
+          setViewportCommand({ type: "reset_north", nonce: Date.now() })
+        }
         onZoomIn={() =>
           setViewportCommand({ type: "zoom_in", nonce: Date.now() })
         }

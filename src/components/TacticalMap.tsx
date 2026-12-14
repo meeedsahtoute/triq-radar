@@ -1,12 +1,13 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
+import "maplibre-gl/dist/maplibre-gl.css";
+import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Camera,
   Clock,
+  Compass,
   Flame,
   ThumbsDown,
   ThumbsUp,
@@ -14,6 +15,18 @@ import {
 import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import { formatCountdown, formatTimeAgo } from "@/lib/format";
 import type { Translations } from "@/lib/i18n";
+import {
+  buildRouteChevronFeatures,
+  computePolylineBearing,
+  makeGeoJsonCirclePolygon,
+  makeRadarRangeConePolygon,
+  slicePolylineByProgress,
+} from "@/lib/mapGeometry";
+import {
+  buildRasterFallbackStyle,
+  fetchAndBuildBasemapStyle,
+  getSkySpec,
+} from "@/lib/mapStyle";
 import { adjustSpeedLimitForVehicle } from "@/lib/moroccoFines";
 import { isRadarEnforcementType } from "@/lib/reportTypes";
 import type {
@@ -41,7 +54,7 @@ export interface MapFocusCommand {
 }
 
 export interface MapViewportCommand {
-  type: "zoom_in" | "zoom_out" | "fly_to";
+  type: "zoom_in" | "zoom_out" | "fly_to" | "reset_north";
   lat?: number;
   lng?: number;
   zoom?: number;
@@ -50,6 +63,8 @@ export interface MapViewportCommand {
 
 interface TacticalMapProps {
   basemap: BasemapStyle;
+  is3D?: boolean;
+  onBearingChange?: (bearingDeg: number) => void;
   routes: RouteOption[];
   selectedRouteIndex: number;
   onSelectRouteIndex: (idx: number) => void;
@@ -80,26 +95,20 @@ interface TacticalMapProps {
   language: Language;
 }
 
-const TILE_CONFIGS: Record<
-  BasemapStyle,
-  { url: string; attribution: string; maxZoom: number }
-> = {
-  dark: {
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
-    maxZoom: 19,
-  },
-  satellite: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution: "&copy; Esri World Imagery",
-    maxZoom: 18,
-  },
-  light: {
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
-    maxZoom: 19,
-  },
-};
+const AMBUSH_SOURCE_ID = "triq-ambush-source";
+const AMBUSH_FILL_LAYER_ID = "triq-ambush-fill";
+const AMBUSH_LINE_LAYER_ID = "triq-ambush-line";
+const ALT_ROUTE_SOURCE_ID = "triq-alt-route-source";
+const ALT_ROUTE_LAYER_ID = "triq-alt-route-line";
+const PRIMARY_ROUTE_SOURCE_ID = "triq-primary-route-source";
+const PRIMARY_ROUTE_GLOW_LAYER_ID = "triq-primary-route-glow";
+const PRIMARY_ROUTE_CASING_LAYER_ID = "triq-primary-route-casing";
+const PRIMARY_ROUTE_CORE_LAYER_ID = "triq-primary-route-core";
+const ROUTE_CHEVRON_SOURCE_ID = "triq-route-chevron-source";
+const ROUTE_CHEVRON_LAYER_ID = "triq-route-chevrons";
+const COPILOT_CONE_SOURCE_ID = "triq-copilot-cone-source";
+const COPILOT_CONE_LAYER_ID = "triq-copilot-cone-fill";
+const CHEVRON_IMAGE_ID = "triq-chevron";
 
 const CAMERA_GLYPH = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`;
 
@@ -145,97 +154,137 @@ const LIVE_ICON_META: Record<
   },
 };
 
-function createFixedRadarIcon(
+function checkWebGLAvailability(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx =
+      canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: false }) ||
+      canvas.getContext("webgl", { failIfMajorPerformanceCaveat: false });
+    return Boolean(ctx);
+  } catch {
+    return false;
+  }
+}
+
+function createAnchoredShell(headHtml: string, stemColor: string): HTMLDivElement {
+  const wrap = document.createElement("div");
+  wrap.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none;transition:transform 160ms cubic-bezier(0.16,1,0.3,1);";
+  wrap.innerHTML = `${headHtml}
+    <div style="width:1.5px;height:7px;background:${stemColor};opacity:0.85;"></div>
+    <div style="width:10px;height:4px;border-radius:9999px;background:rgba(0,0,0,0.65);box-shadow:0 0 4px rgba(0,0,0,0.75);"></div>`;
+  return wrap;
+}
+
+function createFixedRadarEl(
   speedLimit?: number,
   verificationStatus?: RadarVerificationStatus,
-): L.DivIcon {
+): HTMLDivElement {
   const isOsm = verificationStatus === "osm_verified";
   const isLufop = verificationStatus === "lufop_verified";
   const borderColor = isOsm
-    ? "rgba(59,130,246,0.75)"
+    ? "rgba(59,130,246,0.8)"
     : isLufop
-      ? "rgba(16,185,129,0.75)"
+      ? "rgba(16,185,129,0.8)"
       : "rgba(255,255,255,0.22)";
   const iconColor = isOsm ? "#60a5fa" : isLufop ? "#34d399" : "#a1a1aa";
+  const stemColor = isOsm ? "#3b82f6" : isLufop ? "#10b981" : "#71717a";
 
-  if (typeof speedLimit === "number") {
-    return L.divIcon({
-      className: "",
-      iconSize: [44, 22],
-      iconAnchor: [22, 11],
-      html: `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:#e4e4e7;box-shadow:0 2px 6px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
-        <span style="color:${iconColor};display:flex;align-items:center;">${CAMERA_GLYPH}</span>
-        <span style="font-size:10px;font-weight:700;line-height:1;color:#f4f4f5;">${speedLimit}</span>
-      </div>`,
-    });
-  }
+  const head =
+    typeof speedLimit === "number"
+      ? `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:9999px;background:rgba(14,14,18,0.94);border:1px solid ${borderColor};color:#f4f4f5;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 4px 12px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
+           <span style="color:${iconColor};display:flex;align-items:center;">${CAMERA_GLYPH}</span>
+           <span style="font-size:10px;font-weight:700;line-height:1;">${speedLimit}</span>
+         </div>`
+      : `<div style="width:22px;height:22px;border-radius:9999px;background:rgba(14,14,18,0.94);border:1px solid ${borderColor};color:${iconColor};display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 4px 12px rgba(0,0,0,0.65);">
+           ${CAMERA_GLYPH}
+         </div>`;
 
-  return L.divIcon({
-    className: "",
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
-    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#18181b;border:1px solid ${borderColor};color:${isOsm ? "#60a5fa" : isLufop ? "#34d399" : "#d4d4d8"};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.65);">
-      ${CAMERA_GLYPH}
-    </div>`,
-  });
+  return createAnchoredShell(head, stemColor);
 }
 
-function createLiveReportIcon(report: LiveReport): L.DivIcon {
+function createLiveReportEl(report: LiveReport): HTMLDivElement {
   const { bg, glyph } = LIVE_ICON_META[report.type];
-  return L.divIcon({
-    className: "",
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    html: `<div style="width:28px;height:28px;border-radius:8px;background:${bg};border:1.5px solid #09090b;color:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.65);">
-      ${glyph}
-    </div>`,
-  });
+  const ring =
+    report.source === "waze_live"
+      ? "border:1.5px solid #38bdf8;"
+      : "border:1.5px solid rgba(255,255,255,0.24);";
+  const head = `<div style="width:28px;height:28px;border-radius:9px;background:${bg};${ring}color:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),0 6px 16px rgba(0,0,0,0.7);">
+    ${glyph}
+  </div>`;
+  return createAnchoredShell(head, bg);
 }
 
-function createAmbushIcon(probability: number): L.DivIcon {
-  return L.divIcon({
-    className: "",
-    iconSize: [38, 18],
-    iconAnchor: [19, 9],
-    html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 6px;border-radius:9999px;background:rgba(24,24,27,0.92);border:1px solid rgba(217,119,6,0.45);color:#fbbf24;font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,0.5);">
-      ${probability}%
-    </div>`,
-  });
+function createAmbushPillEl(probability: number): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:rgba(14,14,18,0.92);border:1px solid rgba(217,119,6,0.5);color:#fbbf24;font-size:10px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.55);";
+  el.textContent = `${probability}%`;
+  return el;
 }
 
-function createEndpointIcon(label: "A" | "B"): L.DivIcon {
+function createEndpointEl(label: "A" | "B"): HTMLDivElement {
   const bg = label === "A" ? "#18181b" : "#3b82f6";
   const border = label === "A" ? "#e4e4e7" : "#ffffff";
-  return L.divIcon({
-    className: "",
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    html: `<div style="width:24px;height:24px;border-radius:9999px;background:${bg};border:2px solid ${border};color:#ffffff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.6);">
-      ${label}
-    </div>`,
-  });
+  const head = `<div style="width:26px;height:26px;border-radius:9999px;background:${bg};border:2px solid ${border};color:#ffffff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,0.7);">
+    ${label}
+  </div>`;
+  return createAnchoredShell(head, border);
 }
 
-function createDriverIcon(headingDeg: number | null): L.DivIcon {
+function createDriverPuckEl(headingDeg: number | null): HTMLDivElement {
   const rotation =
     typeof headingDeg === "number" && Number.isFinite(headingDeg)
       ? Math.round(headingDeg)
       : 0;
-  return L.divIcon({
-    className: "",
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    html: `<div style="width:30px;height:30px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 2px 10px rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;transform:rotate(${rotation}deg);transition:transform 160ms linear;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="#ffffff">
-        <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
-      </svg>
-    </div>`,
+  const el = document.createElement("div");
+  el.style.cssText =
+    "width:38px;height:38px;display:flex;align-items:center;justify-content:center;pointer-events:none;";
+  el.innerHTML = `<div style="width:32px;height:32px;border-radius:9999px;background:linear-gradient(180deg,#60a5fa 0%,#2563eb 100%);border:2px solid #ffffff;box-shadow:0 0 0 6px rgba(59,130,246,0.22),0 8px 20px rgba(0,0,0,0.75);display:flex;align-items:center;justify-content:center;transform:rotate(${rotation}deg);transition:transform 160ms linear;">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff">
+      <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
+    </svg>
+  </div>`;
+  return el;
+}
+
+function ensureChevronImage(map: maplibregl.Map): void {
+  if (map.hasImage(CHEVRON_IMAGE_ID)) return;
+  const size = 24;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.strokeStyle = "rgba(255,255,255,0.92)";
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(6, 15);
+  ctx.lineTo(12, 8);
+  ctx.lineTo(18, 15);
+  ctx.stroke();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  map.addImage(CHEVRON_IMAGE_ID, {
+    width: size,
+    height: size,
+    data: new Uint8Array(imgData.data.buffer),
   });
 }
 
+function emptyFeatureCollection(): GeoJSON.FeatureCollection {
+  return { type: "FeatureCollection", features: [] };
+}
 
 export function TacticalMap({
   basemap,
+  is3D = true,
+  onBearingChange,
   routes,
   selectedRouteIndex,
   onSelectRouteIndex,
@@ -266,239 +315,674 @@ export function TacticalMap({
   language,
 }: TacticalMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const routeGroupRef = useRef<L.LayerGroup | null>(null);
-  const ambushGroupRef = useRef<L.LayerGroup | null>(null);
-  const fixedGroupRef = useRef<L.LayerGroup | null>(null);
-  const liveGroupRef = useRef<L.LayerGroup | null>(null);
-  const overlayGroupRef = useRef<L.LayerGroup | null>(null);
-  const driverGroupRef = useRef<L.LayerGroup | null>(null);
-  const driverMarkerRef = useRef<L.Marker | null>(null);
-  const didInitialCoPilotZoomRef = useRef<boolean>(false);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+
+  const fixedMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const liveMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const ambushMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const overlayMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const driverMarkerRef = useRef<maplibregl.Marker | null>(null);
+
+  const animFrameRef = useRef<number | null>(null);
+  const animatedRouteKeyRef = useRef<string>("");
   const skippedFirstFitRef = useRef<boolean>(false);
-  const popupRef = useRef<L.Popup | null>(null);
+  const didInitialCoPilotZoomRef = useRef<boolean>(false);
+  const savedCameraBeforeCoPilotRef = useRef<{
+    center: [number, number];
+    zoom: number;
+    pitch: number;
+    bearing: number;
+  } | null>(null);
+  const fallbackAppliedBasemapRef = useRef<string | null>(null);
+
+  const [webglSupported] = useState<boolean>(() => checkWebGLAvailability());
+  const [mapReady, setMapReady] = useState<boolean>(false);
+  const [styleRevision, setStyleRevision] = useState<number>(0);
+
   const [popupContainer] = useState<HTMLDivElement | null>(() =>
     typeof document !== "undefined" ? document.createElement("div") : null,
   );
-
   const [selectedPopup, setSelectedPopup] =
     useState<SelectedPopupTarget | null>(null);
   const [votingId, setVotingId] = useState<string | null>(null);
 
+  // Refs synced with latest callbacks/props for MapLibre event handlers
   const onPickRef = useRef(onPickMapLocation);
   const isPickingRef = useRef(isPickingLocation);
+  const onSelectRouteRef = useRef(onSelectRouteIndex);
+  const onBearingChangeRef = useRef(onBearingChange);
 
   useEffect(() => {
     onPickRef.current = onPickMapLocation;
     isPickingRef.current = isPickingLocation;
-  }, [onPickMapLocation, isPickingLocation]);
+    onSelectRouteRef.current = onSelectRouteIndex;
+    onBearingChangeRef.current = onBearingChange;
+  }, [
+    onPickMapLocation,
+    isPickingLocation,
+    onSelectRouteIndex,
+    onBearingChange,
+  ]);
 
+  // Ref snapshot used whenever style reloads to immediately repopulate GeoJSON sources
+  const geoJsonSnapshotRef = useRef<{
+    ambush: GeoJSON.FeatureCollection;
+    altRoutes: GeoJSON.FeatureCollection;
+    primaryRoute: GeoJSON.FeatureCollection;
+    chevrons: GeoJSON.FeatureCollection;
+    copilotCone: GeoJSON.FeatureCollection;
+  }>({
+    ambush: emptyFeatureCollection(),
+    altRoutes: emptyFeatureCollection(),
+    primaryRoute: emptyFeatureCollection(),
+    chevrons: emptyFeatureCollection(),
+    copilotCone: emptyFeatureCollection(),
+  });
+
+  function installOverlayLayers(map: maplibregl.Map) {
+    ensureChevronImage(map);
+    const snap = geoJsonSnapshotRef.current;
+
+    if (!map.getSource(AMBUSH_SOURCE_ID)) {
+      map.addSource(AMBUSH_SOURCE_ID, { type: "geojson", data: snap.ambush });
+    }
+    if (!map.getLayer(AMBUSH_FILL_LAYER_ID)) {
+      map.addLayer({
+        id: AMBUSH_FILL_LAYER_ID,
+        type: "fill",
+        source: AMBUSH_SOURCE_ID,
+        paint: {
+          "fill-color": "#d97706",
+          "fill-opacity": ["coalesce", ["get", "fillOpacity"], 0.12],
+        },
+      });
+    }
+    if (!map.getLayer(AMBUSH_LINE_LAYER_ID)) {
+      map.addLayer({
+        id: AMBUSH_LINE_LAYER_ID,
+        type: "line",
+        source: AMBUSH_SOURCE_ID,
+        paint: {
+          "line-color": "#f59e0b",
+          "line-width": 1.4,
+          "line-opacity": 0.5,
+          "line-dasharray": [3, 3],
+        },
+      });
+    }
+
+    if (!map.getSource(ALT_ROUTE_SOURCE_ID)) {
+      map.addSource(ALT_ROUTE_SOURCE_ID, {
+        type: "geojson",
+        data: snap.altRoutes,
+      });
+    }
+    if (!map.getLayer(ALT_ROUTE_LAYER_ID)) {
+      map.addLayer({
+        id: ALT_ROUTE_LAYER_ID,
+        type: "line",
+        source: ALT_ROUTE_SOURCE_ID,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#52525b",
+          "line-width": 3.5,
+          "line-opacity": 0.72,
+          "line-dasharray": [2.2, 2.2],
+        },
+      });
+    }
+
+    if (!map.getSource(PRIMARY_ROUTE_SOURCE_ID)) {
+      map.addSource(PRIMARY_ROUTE_SOURCE_ID, {
+        type: "geojson",
+        data: snap.primaryRoute,
+      });
+    }
+    if (!map.getLayer(PRIMARY_ROUTE_GLOW_LAYER_ID)) {
+      map.addLayer({
+        id: PRIMARY_ROUTE_GLOW_LAYER_ID,
+        type: "line",
+        source: PRIMARY_ROUTE_SOURCE_ID,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#3b82f6",
+          "line-width": 14,
+          "line-opacity": 0.16,
+          "line-blur": 6,
+        },
+      });
+    }
+    if (!map.getLayer(PRIMARY_ROUTE_CASING_LAYER_ID)) {
+      map.addLayer({
+        id: PRIMARY_ROUTE_CASING_LAYER_ID,
+        type: "line",
+        source: PRIMARY_ROUTE_SOURCE_ID,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#09090b",
+          "line-width": 9,
+          "line-opacity": 0.85,
+        },
+      });
+    }
+    if (!map.getLayer(PRIMARY_ROUTE_CORE_LAYER_ID)) {
+      map.addLayer({
+        id: PRIMARY_ROUTE_CORE_LAYER_ID,
+        type: "line",
+        source: PRIMARY_ROUTE_SOURCE_ID,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#3b82f6",
+          "line-width": 4.5,
+          "line-opacity": 0.98,
+        },
+      });
+    }
+
+    if (!map.getSource(ROUTE_CHEVRON_SOURCE_ID)) {
+      map.addSource(ROUTE_CHEVRON_SOURCE_ID, {
+        type: "geojson",
+        data: snap.chevrons,
+      });
+    }
+    if (!map.getLayer(ROUTE_CHEVRON_LAYER_ID)) {
+      map.addLayer({
+        id: ROUTE_CHEVRON_LAYER_ID,
+        type: "symbol",
+        source: ROUTE_CHEVRON_SOURCE_ID,
+        layout: {
+          "icon-image": CHEVRON_IMAGE_ID,
+          "icon-size": 0.58,
+          "icon-rotate": ["get", "bearing"],
+          "icon-rotation-alignment": "map",
+          "icon-pitch-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+        paint: {
+          "icon-opacity": 0.92,
+        },
+      });
+    }
+
+    if (!map.getSource(COPILOT_CONE_SOURCE_ID)) {
+      map.addSource(COPILOT_CONE_SOURCE_ID, {
+        type: "geojson",
+        data: snap.copilotCone,
+      });
+    }
+    if (!map.getLayer(COPILOT_CONE_LAYER_ID)) {
+      map.addLayer({
+        id: COPILOT_CONE_LAYER_ID,
+        type: "fill",
+        source: COPILOT_CONE_SOURCE_ID,
+        paint: {
+          "fill-color": "#3b82f6",
+          "fill-opacity": 0.14,
+        },
+      });
+    }
+  }
+
+  // Initialize MapLibre GL JS 3D WebGL canvas
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!webglSupported || !containerRef.current || mapRef.current) return;
 
-    const map = L.map(containerRef.current, {
-      center: [34.88, -3.2],
-      zoom: 8,
-      zoomControl: false,
-      attributionControl: false,
-    });
-    L.control.attribution({ prefix: false }).addTo(map);
+    let disposed = false;
+    let map: maplibregl.Map;
+    try {
+      maplibregl.setWorkerUrl("/maplibre-gl-worker.js");
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: {
+          version: 8,
+          sources: {},
+          layers: [
+            {
+              id: "background",
+              type: "background",
+              paint: {
+                "background-color": basemap === "light" ? "#E2E8F0" : "#09090B",
+              },
+            },
+          ],
+        },
+        center: [-3.2, 34.88],
+        zoom: 8.2,
+        pitch: is3D ? 52 : 0,
+        bearing: is3D ? -12 : 0,
+        maxPitch: 75,
+        attributionControl: false,
+      });
+    } catch {
+      return;
+    }
 
-    const routeGroup = L.layerGroup().addTo(map);
-    const ambushGroup = L.layerGroup().addTo(map);
-    const fixedGroup = L.layerGroup().addTo(map);
-    const liveGroup = L.layerGroup().addTo(map);
-    const overlayGroup = L.layerGroup().addTo(map);
-    const driverGroup = L.layerGroup().addTo(map);
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
-    const popup = L.popup({
-      className: "triq-popup",
-      maxWidth: 310,
-      minWidth: 250,
-      autoPanPadding: L.point(24, 90),
+    const popup = new maplibregl.Popup({
+      className: "triq-ml-popup",
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "310px",
+      offset: 24,
     });
     if (popupContainer) {
-      popup.setContent(popupContainer);
+      popup.setDOMContent(popupContainer);
     }
-    popupRef.current = popup;
-
-    map.on("popupclose", () => {
+    popup.on("close", () => {
       setSelectedPopup(null);
     });
+    popupRef.current = popup;
 
-    map.on("click", (event: L.LeafletMouseEvent) => {
+    map.on("style.load", () => {
+      if (disposed) return;
+      installOverlayLayers(map);
+      setStyleRevision((r) => r + 1);
+    });
+
+    map.on("load", () => {
+      if (disposed) return;
+      installOverlayLayers(map);
+      setMapReady(true);
+    });
+
+    map.on("rotate", () => {
+      onBearingChangeRef.current?.(map.getBearing());
+    });
+
+    map.on("click", (e) => {
       if (isPickingRef.current) {
-        onPickRef.current({
-          lat: event.latlng.lat,
-          lng: event.latlng.lng,
+        onPickRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+        return;
+      }
+
+      const clickableLayers = [
+        ALT_ROUTE_LAYER_ID,
+        AMBUSH_FILL_LAYER_ID,
+      ].filter((id) => Boolean(map.getLayer(id)));
+
+      if (clickableLayers.length > 0) {
+        const hit = map.queryRenderedFeatures(e.point, {
+          layers: clickableLayers,
         });
+        const alt = hit.find((f) => f.layer.id === ALT_ROUTE_LAYER_ID);
+        if (alt && typeof alt.properties?.routeIndex === "number") {
+          onSelectRouteRef.current(alt.properties.routeIndex);
+          return;
+        }
+        const ambush = hit.find((f) => f.layer.id === AMBUSH_FILL_LAYER_ID);
+        if (ambush && typeof ambush.properties?.zoneId === "string") {
+          setSelectedPopup({
+            kind: "ambush",
+            id: ambush.properties.zoneId,
+            lat: Number(ambush.properties.lat ?? e.lngLat.lat),
+            lng: Number(ambush.properties.lng ?? e.lngLat.lng),
+          });
+        }
+      }
+    });
+
+    map.on("error", (ev) => {
+      const msg = String(ev?.error?.message ?? "");
+      const srcId = (ev as { sourceId?: string } | undefined)?.sourceId;
+      if (
+        fallbackAppliedBasemapRef.current !== basemap &&
+        (srcId === "openmaptiles" ||
+          /styles\/(dark|positron)|failed to load style/i.test(msg))
+      ) {
+        fallbackAppliedBasemapRef.current = basemap;
+        map.setStyle(buildRasterFallbackStyle(basemap, is3D));
       }
     });
 
     mapRef.current = map;
-    routeGroupRef.current = routeGroup;
-    ambushGroupRef.current = ambushGroup;
-    fixedGroupRef.current = fixedGroup;
-    liveGroupRef.current = liveGroup;
-    overlayGroupRef.current = overlayGroup;
-    driverGroupRef.current = driverGroup;
 
     return () => {
-      tileLayerRef.current = null;
-      driverMarkerRef.current = null;
-      didInitialCoPilotZoomRef.current = false;
+      disposed = true;
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      fixedMarkersRef.current.forEach((m) => m.remove());
+      liveMarkersRef.current.forEach((m) => m.remove());
+      ambushMarkersRef.current.forEach((m) => m.remove());
+      endpointMarkersRef.current.forEach((m) => m.remove());
+      overlayMarkersRef.current.forEach((m) => m.remove());
+      driverMarkerRef.current?.remove();
+      popup.remove();
       map.remove();
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [webglSupported]);
 
+  // Swap Basemap Style cleanly (OpenFreeMap 3D Vector vs Satellite vs Daylight)
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    let cancelled = false;
+    fallbackAppliedBasemapRef.current = null;
+
+    async function applyBasemap() {
+      const { style, usedFallback } = await fetchAndBuildBasemapStyle(
+        basemap,
+        is3D,
+      );
+      if (cancelled || !mapRef.current) return;
+      if (usedFallback) {
+        fallbackAppliedBasemapRef.current = basemap;
+      }
+      mapRef.current.setStyle(style);
+    }
+
+    void applyBasemap();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemap]);
+
+  // Toggle 3D Terrain / Extruded Buildings / Pitch dynamically without style reload
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+
+    if (map.getSource("terrain-dem")) {
+      map.setTerrain(
+        is3D ? { source: "terrain-dem", exaggeration: 1.45 } : null,
+      );
+    }
+    if (map.getLayer("buildings-3d")) {
+      map.setLayoutProperty(
+        "buildings-3d",
+        "visibility",
+        is3D ? "visible" : "none",
+      );
+    }
+    if (typeof map.setSky === "function") {
+      if (is3D) {
+        map.setSky(getSkySpec(basemap));
+      } else {
+        map.setSky({ "atmosphere-blend": 0 });
+      }
+    }
+
+    if (!coPilotActive) {
+      map.easeTo({
+        pitch: is3D ? 52 : 0,
+        ...(is3D ? {} : { bearing: 0 }),
+        duration: 550,
+      });
+    }
+  }, [is3D, basemap, styleRevision, coPilotActive]);
+
+  // Pick-on-map crosshair cursor
+  useEffect(() => {
+    const map = mapRef.current;
     const el = containerRef.current;
     if (!el) return;
     if (isPickingLocation) {
       el.classList.add("cursor-crosshair");
+      map?.getCanvasContainer().classList.add("cursor-crosshair");
     } else {
       el.classList.remove("cursor-crosshair");
+      map?.getCanvasContainer().classList.remove("cursor-crosshair");
     }
   }, [isPickingLocation]);
+
+  // Sync Routes + Smooth 700ms Animated Draw + A/B Endpoint Markers
+  const routeKey = routes
+    .map((r) => `${r.id}:${r.coordinates.length}`)
+    .join("|");
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
-    const tileConfig = TILE_CONFIGS[basemap];
-    tileLayerRef.current = L.tileLayer(tileConfig.url, {
-      attribution: tileConfig.attribution,
-      maxZoom: tileConfig.maxZoom,
-    }).addTo(map);
-  }, [basemap]);
 
-  // Render Routes (Precision Blue primary + muted slate alternatives)
-  const routeKey = routes.map((r) => r.id).join("|");
-  useEffect(() => {
-    const map = mapRef.current;
-    const group = routeGroupRef.current;
-    if (!map || !group) return;
-    group.clearLayers();
-
-    routes.forEach((route, idx) => {
-      if (idx === selectedRouteIndex || route.coordinates.length < 2) return;
-      const latlngs = route.coordinates.map(
-        (c): [number, number] => [c.lat, c.lng],
-      );
-      const altLine = L.polyline(latlngs, {
-        color: "#71717a",
-        weight: 4,
-        opacity: 0.65,
-        dashArray: "6 6",
-        lineCap: "round",
-        lineJoin: "round",
-      });
-      altLine.on("click", () => onSelectRouteIndex(idx));
-      altLine.addTo(group);
-    });
-
-    const activeRoute = routes[selectedRouteIndex];
-    if (activeRoute && activeRoute.coordinates.length >= 2) {
-      const latlngs = activeRoute.coordinates.map(
-        (c): [number, number] => [c.lat, c.lng],
-      );
-      // Contrast casing
-      L.polyline(latlngs, {
-        color: "#09090b",
-        weight: 8,
-        opacity: 0.72,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(group);
-
-      // Clean precision blue route
-      L.polyline(latlngs, {
-        color: "#3b82f6",
-        weight: 4.5,
-        opacity: 0.96,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(group);
-    }
+    // Clear A/B markers
+    endpointMarkersRef.current.forEach((m) => m.remove());
+    endpointMarkersRef.current = [];
 
     if (originPlace) {
-      L.marker([originPlace.lat, originPlace.lng], {
-        icon: createEndpointIcon("A"),
-      }).addTo(group);
+      endpointMarkersRef.current.push(
+        new maplibregl.Marker({
+          element: createEndpointEl("A"),
+          anchor: "bottom",
+        })
+          .setLngLat([originPlace.lng, originPlace.lat])
+          .addTo(map),
+      );
     }
     if (destinationPlace) {
-      L.marker([destinationPlace.lat, destinationPlace.lng], {
-        icon: createEndpointIcon("B"),
-      }).addTo(group);
+      endpointMarkersRef.current.push(
+        new maplibregl.Marker({
+          element: createEndpointEl("B"),
+          anchor: "bottom",
+        })
+          .setLngLat([destinationPlace.lng, destinationPlace.lat])
+          .addTo(map),
+      );
     }
-  }, [
-    routes,
-    selectedRouteIndex,
-    originPlace,
-    destinationPlace,
-    onSelectRouteIndex,
-  ]);
 
+    const altFeatures: GeoJSON.Feature[] = [];
+    routes.forEach((route, idx) => {
+      if (idx === selectedRouteIndex || route.coordinates.length < 2) return;
+      altFeatures.push({
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: route.coordinates.map((c) => [c.lng, c.lat]),
+        },
+        properties: { routeIndex: idx },
+      });
+    });
+
+    const altCol: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: altFeatures,
+    };
+    geoJsonSnapshotRef.current.altRoutes = altCol;
+    (
+      map.getSource(ALT_ROUTE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined
+    )?.setData(altCol);
+
+    const activeRoute = routes[selectedRouteIndex];
+    if (!activeRoute || activeRoute.coordinates.length < 2) {
+      geoJsonSnapshotRef.current.primaryRoute = emptyFeatureCollection();
+      geoJsonSnapshotRef.current.chevrons = emptyFeatureCollection();
+      (
+        map.getSource(PRIMARY_ROUTE_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined
+      )?.setData(emptyFeatureCollection());
+      (
+        map.getSource(ROUTE_CHEVRON_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined
+      )?.setData(emptyFeatureCollection());
+      return;
+    }
+
+    const allChevrons = buildRouteChevronFeatures(activeRoute.coordinates);
+    const fullPrimaryCol: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: activeRoute.coordinates.map((c) => [c.lng, c.lat]),
+          },
+          properties: {},
+        },
+      ],
+    };
+    const fullChevronCol: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: allChevrons,
+    };
+
+    const currentAnimKey = `${activeRoute.id}:${selectedRouteIndex}`;
+    const shouldAnimate = animatedRouteKeyRef.current !== currentAnimKey;
+    animatedRouteKeyRef.current = currentAnimKey;
+
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+
+    if (!shouldAnimate) {
+      geoJsonSnapshotRef.current.primaryRoute = fullPrimaryCol;
+      geoJsonSnapshotRef.current.chevrons = fullChevronCol;
+      (
+        map.getSource(PRIMARY_ROUTE_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined
+      )?.setData(fullPrimaryCol);
+      (
+        map.getSource(ROUTE_CHEVRON_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined
+      )?.setData(fullChevronCol);
+      return;
+    }
+
+    const startTime = performance.now();
+    const durationMs = 700;
+
+    function tick(now: number) {
+      const m = mapRef.current;
+      if (!m) return;
+      const rawT = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - rawT, 3);
+      const sliced = slicePolylineByProgress(activeRoute.coordinates, eased);
+
+      const primarySrc = m.getSource(PRIMARY_ROUTE_SOURCE_ID) as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      const chevronSrc = m.getSource(ROUTE_CHEVRON_SOURCE_ID) as
+        | maplibregl.GeoJSONSource
+        | undefined;
+
+      const sliceCol: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features:
+          sliced.length >= 2
+            ? [
+                {
+                  type: "Feature",
+                  geometry: {
+                    type: "LineString",
+                    coordinates: sliced.map((c) => [c.lng, c.lat]),
+                  },
+                  properties: {},
+                },
+              ]
+            : [],
+      };
+      geoJsonSnapshotRef.current.primaryRoute = sliceCol;
+      primarySrc?.setData(sliceCol);
+
+      if (rawT >= 1) {
+        geoJsonSnapshotRef.current.chevrons = fullChevronCol;
+        chevronSrc?.setData(fullChevronCol);
+        animFrameRef.current = null;
+      } else {
+        const partialCount = Math.floor(allChevrons.length * eased);
+        const partialChevrons: GeoJSON.FeatureCollection = {
+          type: "FeatureCollection",
+          features: allChevrons.slice(0, partialCount),
+        };
+        geoJsonSnapshotRef.current.chevrons = partialChevrons;
+        chevronSrc?.setData(partialChevrons);
+        animFrameRef.current = requestAnimationFrame(tick);
+      }
+    }
+
+    animFrameRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+    };
+  }, [routes, selectedRouteIndex, originPlace, destinationPlace, styleRevision]);
+
+  // Fit 3D Perspective Camera on newly loaded routes
   useEffect(() => {
     const map = mapRef.current;
     const active = routes[0];
-    if (!map || !active || active.coordinates.length < 2) return;
+    if (!map || !mapReady || !active || active.coordinates.length < 2) return;
 
     if (skipInitialRouteFit && !skippedFirstFitRef.current) {
       skippedFirstFitRef.current = true;
       return;
     }
 
-    const bounds = L.latLngBounds(
-      active.coordinates.map((c): [number, number] => [c.lat, c.lng]),
-    );
+    const bounds = new maplibregl.LngLatBounds();
+    for (const c of active.coordinates) {
+      bounds.extend([c.lng, c.lat]);
+    }
     const isDesktop = window.innerWidth >= 768;
+    const bearing = is3D ? computePolylineBearing(active.coordinates) : 0;
+
     map.fitBounds(bounds, {
-      paddingTopLeft: isDesktop ? [404, 32] : [20, 84],
-      paddingBottomRight: isDesktop ? [32, 32] : [20, 210],
+      padding: isDesktop
+        ? { top: 48, bottom: 48, left: 404, right: 56 }
+        : { top: 88, bottom: 220, left: 24, right: 24 },
+      pitch: is3D ? 55 : 0,
+      bearing,
       maxZoom: 13,
-      animate: true,
+      duration: 950,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeKey]);
+  }, [routeKey, mapReady]);
 
-  // Render Ambush Zones
+  // Render Ambush Zones (terrain-draped polygons + centroid % pills)
   useEffect(() => {
-    const group = ambushGroupRef.current;
-    if (!group) return;
-    group.clearLayers();
-    if (!showAmbush) return;
+    const map = mapRef.current;
+    if (!map) return;
 
+    ambushMarkersRef.current.forEach((m) => m.remove());
+    ambushMarkersRef.current = [];
+
+    if (!showAmbush) {
+      geoJsonSnapshotRef.current.ambush = emptyFeatureCollection();
+      (
+        map.getSource(AMBUSH_SOURCE_ID) as maplibregl.GeoJSONSource | undefined
+      )?.setData(emptyFeatureCollection());
+      return;
+    }
+
+    const features: GeoJSON.Feature[] = [];
     for (const zone of ambushZones) {
       const prob = zone.probabilities[timeFilter];
-      const circle = L.circle([zone.lat, zone.lng], {
-        radius: zone.radiusMeters,
-        color: "#d97706",
-        weight: 1,
-        dashArray: "4 4",
-        opacity: 0.45,
-        fillColor: "#d97706",
-        fillOpacity: Math.min(0.18, Math.max(0.06, (prob / 100) * 0.18)),
-      });
-      circle.on("click", () => {
-        setSelectedPopup({
-          kind: "ambush",
-          id: zone.id,
+      features.push({
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: makeGeoJsonCirclePolygon(
+            zone.lat,
+            zone.lng,
+            zone.radiusMeters,
+          ),
+        },
+        properties: {
+          zoneId: zone.id,
           lat: zone.lat,
           lng: zone.lng,
-        });
+          fillOpacity: Math.min(0.2, Math.max(0.07, (prob / 100) * 0.2)),
+        },
       });
-      circle.addTo(group);
 
-      const centerMarker = L.marker([zone.lat, zone.lng], {
-        icon: createAmbushIcon(prob),
-      });
-      centerMarker.on("click", () => {
+      const el = createAmbushPillEl(prob);
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         setSelectedPopup({
           kind: "ambush",
           id: zone.id,
@@ -506,15 +990,30 @@ export function TacticalMap({
           lng: zone.lng,
         });
       });
-      centerMarker.addTo(group);
+
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat([zone.lng, zone.lat])
+        .addTo(map);
+      ambushMarkersRef.current.push(marker);
     }
-  }, [ambushZones, showAmbush, timeFilter]);
 
-  // Render Fixed Speed Cameras
+    const col: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features,
+    };
+    geoJsonSnapshotRef.current.ambush = col;
+    (
+      map.getSource(AMBUSH_SOURCE_ID) as maplibregl.GeoJSONSource | undefined
+    )?.setData(col);
+  }, [ambushZones, showAmbush, timeFilter, styleRevision]);
+
+  // Render Fixed Speed Cameras with 3D anchored stems
   useEffect(() => {
-    const group = fixedGroupRef.current;
-    if (!group) return;
-    group.clearLayers();
+    const map = mapRef.current;
+    if (!map) return;
+
+    fixedMarkersRef.current.forEach((m) => m.remove());
+    fixedMarkersRef.current = [];
     if (!showFixed) return;
 
     for (const radar of fixedRadars) {
@@ -522,18 +1021,17 @@ export function TacticalMap({
         radar.speedLimit,
         vehicleClass,
       );
-      const marker = L.marker([radar.lat, radar.lng], {
-        icon: createFixedRadarIcon(
-          effectiveSpeed,
-          radar.verificationStatus ??
-            (radar.source === "osm"
-              ? "osm_verified"
-              : radar.source === "lufop"
-                ? "lufop_verified"
-                : "community_estimate"),
-        ),
-      });
-      marker.on("click", () => {
+      const status: RadarVerificationStatus =
+        radar.verificationStatus ??
+        (radar.source === "osm"
+          ? "osm_verified"
+          : radar.source === "lufop"
+            ? "lufop_verified"
+            : "community_estimate");
+
+      const el = createFixedRadarEl(effectiveSpeed, status);
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         setSelectedPopup({
           kind: "fixed",
           id: radar.id,
@@ -541,23 +1039,32 @@ export function TacticalMap({
           lng: radar.lng,
         });
       });
-      marker.addTo(group);
+
+      const marker = new maplibregl.Marker({
+        element: el,
+        anchor: "bottom",
+        pitchAlignment: "viewport",
+        rotationAlignment: "viewport",
+      })
+        .setLngLat([radar.lng, radar.lat])
+        .addTo(map);
+      fixedMarkersRef.current.push(marker);
     }
   }, [fixedRadars, showFixed, vehicleClass]);
 
-  // Render Live Reports
+  // Render Live Reports (Community, Telegram, and optional Waze read-only)
   useEffect(() => {
-    const group = liveGroupRef.current;
-    if (!group) return;
-    group.clearLayers();
+    const map = mapRef.current;
+    if (!map) return;
+
+    liveMarkersRef.current.forEach((m) => m.remove());
+    liveMarkersRef.current = [];
     if (!showLive) return;
 
     for (const report of liveReports) {
-      const marker = L.marker([report.lat, report.lng], {
-        icon: createLiveReportIcon(report),
-        zIndexOffset: 500,
-      });
-      marker.on("click", () => {
+      const el = createLiveReportEl(report);
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         setSelectedPopup({
           kind: "live",
           id: report.id,
@@ -565,120 +1072,223 @@ export function TacticalMap({
           lng: report.lng,
         });
       });
-      marker.addTo(group);
+
+      const marker = new maplibregl.Marker({
+        element: el,
+        anchor: "bottom",
+        pitchAlignment: "viewport",
+        rotationAlignment: "viewport",
+      })
+        .setLngLat([report.lng, report.lat])
+        .addTo(map);
+      liveMarkersRef.current.push(marker);
     }
   }, [liveReports, showLive]);
 
   // Render Darija Preview Pin & User GPS Pin
   useEffect(() => {
     const map = mapRef.current;
-    const group = overlayGroupRef.current;
-    if (!map || !group) return;
-    group.clearLayers();
+    if (!map) return;
+
+    overlayMarkersRef.current.forEach((m) => m.remove());
+    overlayMarkersRef.current = [];
 
     if (userLocation) {
-      L.circleMarker([userLocation.lat, userLocation.lng], {
-        radius: 6,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#3b82f6",
-        fillOpacity: 1,
-      }).addTo(group);
+      const gpsEl = document.createElement("div");
+      gpsEl.style.cssText =
+        "width:14px;height:14px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 0 0 4px rgba(59,130,246,0.28);";
+      overlayMarkersRef.current.push(
+        new maplibregl.Marker({ element: gpsEl, anchor: "center" })
+          .setLngLat([userLocation.lng, userLocation.lat])
+          .addTo(map),
+      );
     }
 
     if (darijaPreviewPlace) {
-      const icon = L.divIcon({
-        className: "",
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-        html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
-          <span style="position:absolute;inset:0;border-radius:9999px;background:rgba(59,130,246,0.22);border:1px solid rgba(59,130,246,0.5);"></span>
-          <div style="width:12px;height:12px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;"></div>
-        </div>`,
-      });
-      L.marker([darijaPreviewPlace.lat, darijaPreviewPlace.lng], {
-        icon,
-        zIndexOffset: 700,
-      }).addTo(group);
-      map.flyTo([darijaPreviewPlace.lat, darijaPreviewPlace.lng], 13, {
-        duration: 0.75,
+      const previewEl = document.createElement("div");
+      previewEl.style.cssText =
+        "position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;";
+      previewEl.innerHTML = `<span style="position:absolute;inset:0;border-radius:9999px;background:rgba(59,130,246,0.22);border:1px solid rgba(59,130,246,0.55);"></span>
+        <div style="width:12px;height:12px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;"></div>`;
+      overlayMarkersRef.current.push(
+        new maplibregl.Marker({ element: previewEl, anchor: "center" })
+          .setLngLat([darijaPreviewPlace.lng, darijaPreviewPlace.lat])
+          .addTo(map),
+      );
+      map.flyTo({
+        center: [darijaPreviewPlace.lng, darijaPreviewPlace.lat],
+        zoom: 13.5,
+        pitch: is3D ? 56 : 0,
+        duration: 750,
       });
     }
-  }, [darijaPreviewPlace, userLocation]);
+  }, [darijaPreviewPlace, userLocation, is3D]);
 
+  // Fly to focused hazard from Route X-Ray Timeline
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusCommand) return;
     const { target } = focusCommand;
-    map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 13), {
-      duration: 0.7,
+    map.flyTo({
+      center: [target.lng, target.lat],
+      zoom: Math.max(map.getZoom(), 13.5),
+      pitch: is3D ? Math.max(map.getPitch(), 52) : 0,
+      duration: 700,
     });
     setSelectedPopup(target);
-  }, [focusCommand]);
+  }, [focusCommand, is3D]);
 
+  // Handle Zoom +/- / FlyTo / Compass Reset commands
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !viewportCommand) return;
     if (viewportCommand.type === "zoom_in") {
-      map.zoomIn();
+      map.zoomIn({ duration: 250 });
     } else if (viewportCommand.type === "zoom_out") {
-      map.zoomOut();
+      map.zoomOut({ duration: 250 });
+    } else if (viewportCommand.type === "reset_north") {
+      map.easeTo({
+        bearing: 0,
+        pitch: is3D ? 52 : 0,
+        duration: 450,
+      });
     } else if (
       viewportCommand.type === "fly_to" &&
       typeof viewportCommand.lat === "number" &&
       typeof viewportCommand.lng === "number"
     ) {
-      map.flyTo(
-        [viewportCommand.lat, viewportCommand.lng],
-        viewportCommand.zoom ?? 13,
-        { duration: 0.75 },
-      );
+      map.flyTo({
+        center: [viewportCommand.lng, viewportCommand.lat],
+        zoom: viewportCommand.zoom ?? 13.5,
+        pitch: is3D ? 54 : 0,
+        duration: 750,
+      });
     }
-  }, [viewportCommand]);
+  }, [viewportCommand, is3D]);
 
-  // Co-Pilot Directional Driver Marker
+  // Tesla / CarPlay 3D Co-Pilot Chase Camera & Forward Radar Range Cone
   useEffect(() => {
     const map = mapRef.current;
-    const driverGroup = driverGroupRef.current;
-    if (!map || !driverGroup) return;
+    if (!map) return;
 
     if (!coPilotActive || !coPilotPosition) {
-      driverGroup.clearLayers();
+      driverMarkerRef.current?.remove();
       driverMarkerRef.current = null;
-      didInitialCoPilotZoomRef.current = false;
+      geoJsonSnapshotRef.current.copilotCone = emptyFeatureCollection();
+      (
+        map.getSource(COPILOT_CONE_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined
+      )?.setData(emptyFeatureCollection());
+
+      if (didInitialCoPilotZoomRef.current && savedCameraBeforeCoPilotRef.current) {
+        const saved = savedCameraBeforeCoPilotRef.current;
+        savedCameraBeforeCoPilotRef.current = null;
+        didInitialCoPilotZoomRef.current = false;
+        map.flyTo({
+          center: saved.center,
+          zoom: saved.zoom,
+          pitch: is3D ? Math.max(saved.pitch, 48) : 0,
+          bearing: saved.bearing,
+          duration: 850,
+        });
+      } else {
+        didInitialCoPilotZoomRef.current = false;
+        savedCameraBeforeCoPilotRef.current = null;
+      }
       return;
     }
 
-    const icon = createDriverIcon(coPilotHeading);
+    const heading =
+      typeof coPilotHeading === "number" && Number.isFinite(coPilotHeading)
+        ? coPilotHeading
+        : map.getBearing();
+
+    const coneCol: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "Polygon",
+            coordinates: makeRadarRangeConePolygon(
+              coPilotPosition.lat,
+              coPilotPosition.lng,
+              heading,
+              520,
+              32,
+            ),
+          },
+          properties: {},
+        },
+      ],
+    };
+    geoJsonSnapshotRef.current.copilotCone = coneCol;
+    (
+      map.getSource(COPILOT_CONE_SOURCE_ID) as
+        | maplibregl.GeoJSONSource
+        | undefined
+    )?.setData(coneCol);
+
     if (!driverMarkerRef.current) {
-      driverMarkerRef.current = L.marker(
-        [coPilotPosition.lat, coPilotPosition.lng],
-        { icon, zIndexOffset: 900 },
-      ).addTo(driverGroup);
+      driverMarkerRef.current = new maplibregl.Marker({
+        element: createDriverPuckEl(heading),
+        anchor: "center",
+        rotationAlignment: "map",
+        pitchAlignment: "map",
+      })
+        .setLngLat([coPilotPosition.lng, coPilotPosition.lat])
+        .addTo(map);
     } else {
-      driverMarkerRef.current.setLatLng([
-        coPilotPosition.lat,
+      driverMarkerRef.current.setLngLat([
         coPilotPosition.lng,
+        coPilotPosition.lat,
       ]);
-      driverMarkerRef.current.setIcon(icon);
+      const inner = driverMarkerRef.current
+        .getElement()
+        .firstElementChild as HTMLElement | null;
+      if (inner) {
+        inner.style.transform = `rotate(${Math.round(heading)}deg)`;
+      }
     }
 
     if (coPilotAutoFollow) {
       if (!didInitialCoPilotZoomRef.current) {
+        const c = map.getCenter();
+        savedCameraBeforeCoPilotRef.current = {
+          center: [c.lng, c.lat],
+          zoom: map.getZoom(),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+        };
         didInitialCoPilotZoomRef.current = true;
-        map.setView(
-          [coPilotPosition.lat, coPilotPosition.lng],
-          Math.max(map.getZoom(), 13),
-          { animate: true },
-        );
+        map.flyTo({
+          center: [coPilotPosition.lng, coPilotPosition.lat],
+          zoom: 16.2,
+          pitch: 66,
+          bearing: heading,
+          duration: 900,
+          essential: true,
+        });
       } else {
-        map.panTo([coPilotPosition.lat, coPilotPosition.lng], {
-          animate: true,
-          duration: 0.18,
+        map.easeTo({
+          center: [coPilotPosition.lng, coPilotPosition.lat],
+          zoom: Math.max(map.getZoom(), 15.8),
+          pitch: 66,
+          bearing: heading,
+          duration: 240,
+          easing: (v: number) => v,
         });
       }
     }
-  }, [coPilotActive, coPilotPosition, coPilotHeading, coPilotAutoFollow]);
+  }, [
+    coPilotActive,
+    coPilotPosition,
+    coPilotHeading,
+    coPilotAutoFollow,
+    is3D,
+    styleRevision,
+  ]);
 
   const resolvedPopupData = useMemo(() => {
     if (!selectedPopup) return null;
@@ -700,12 +1310,11 @@ export function TacticalMap({
     if (!map || !popup) return;
 
     if (!resolvedPopupData || !selectedPopup) {
-      map.closePopup(popup);
+      popup.remove();
       return;
     }
 
-    popup.setLatLng([selectedPopup.lat, selectedPopup.lng]);
-    map.openPopup(popup);
+    popup.setLngLat([selectedPopup.lng, selectedPopup.lat]).addTo(map);
   }, [resolvedPopupData, selectedPopup]);
 
   async function handleVote(id: string, action: "confirm" | "gone") {
@@ -718,12 +1327,26 @@ export function TacticalMap({
     }
   }
 
+  if (!webglSupported) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#09090B] p-6">
+        <div className="triq-glass max-w-md rounded-2xl p-6 text-center">
+          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-zinc-900 text-blue-400">
+            <Compass className="h-5 w-5" strokeWidth={1.75} />
+          </div>
+          <h2 className="text-[14px] font-semibold text-zinc-100">
+            {t.webglUnavailableTitle}
+          </h2>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-400">
+            {t.webglUnavailableBody}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={`relative h-full w-full ${
-        basemap === "dark" ? "triq-dark-basemap" : ""
-      }`}
-    >
+    <div className="relative h-full w-full bg-[#09090B]">
       <div
         ref={containerRef}
         dir="ltr"

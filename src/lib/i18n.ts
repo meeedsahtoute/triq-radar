@@ -144,6 +144,11 @@ export interface Translations {
   weatherWind: string;
   weatherClear: string;
   weatherUnavailable: string;
+  camera3D: string;
+  camera2D: string;
+  compassReset: string;
+  webglUnavailableTitle: string;
+  webglUnavailableBody: string;
 }
 
 export const I18N: Record<Language, Translations> = {
@@ -242,7 +247,7 @@ export const I18N: Record<Language, Translations> = {
     disclaimerBody:
       "TriqRadar est une plateforme citoyenne de sensibilisation aux limitations de vitesse, aux zones accidentogènes et aux ralentissements au Maroc. Les données communautaires expirent automatiquement et sont fournies à titre indicatif afin d'encourager une conduite prudente et conforme au Code de la Route.",
     architectureNote:
-      "Sources 100% ouvertes : OpenStreetMap (Overpass & Nominatim), OSRM Public Routing, et dataset national de secours.",
+      "Sources 100% ouvertes : OpenFreeMap 3D (vecteur & bâtiments), relief Mapzen Terrarium, Overpass/Nominatim, OSRM & Open-Meteo.",
     fixedRadarSourceOsm: "OpenStreetMap vérifié",
     fixedRadarSourceCurated: "Estimation communautaire",
     ambushEstimationTag: "Estimation communautaire",
@@ -322,6 +327,12 @@ export const I18N: Record<Language, Translations> = {
     weatherWind: "Vent fort",
     weatherClear: "Temps dégagé",
     weatherUnavailable: "Météo indisponible",
+    camera3D: "3D",
+    camera2D: "2D",
+    compassReset: "Réinitialiser le nord",
+    webglUnavailableTitle: "Vue WebGL 3D indisponible",
+    webglUnavailableBody:
+      "L'accélération WebGL est désactivée sur ce navigateur. Les analyses d'itinéraire et le Co-Pilot restent accessibles.",
   },
   dar: {
     appName: "TriqRadar",
@@ -417,7 +428,7 @@ export const I18N: Record<Language, Translations> = {
     disclaimerBody:
       "TriqRadar منصة تعاونية للتوعية باحترام السرعة القانونية وتفادي المخاطر والحوادث ف طرق المغرب. البلاغات الحية كتنتهي تلقائيا وكتهدف لتشجيع السياقة الحذرة واحترام قانون السير.",
     architectureNote:
-      "مصادر مجانية 100%: OpenStreetMap (Overpass و Nominatim)، OSRM لتخطيط المسارات، وقاعدة رادارات المغرب.",
+      "مصادر مجانية 100%: خرائط OpenFreeMap 3D والتضاريس، OpenStreetMap (Overpass و Nominatim)، OSRM و Open-Meteo.",
     fixedRadarSourceOsm: "OpenStreetMap موثق",
     fixedRadarSourceCurated: "تقدير مجتمعي",
     ambushEstimationTag: "تقدير مجتمعي",
@@ -497,5 +508,11 @@ export const I18N: Record<Language, Translations> = {
     weatherWind: "ريح قوية",
     weatherClear: "جو صافي",
     weatherUnavailable: "بيانات الطقس ما متوفراش",
+    camera3D: "3D",
+    camera2D: "2D",
+    compassReset: "توجيه للشمال",
+    webglUnavailableTitle: "العرض ثلاثي الأبعاد ما خدامش",
+    webglUnavailableBody:
+      "هاد المتصفح ما كيدعمش WebGL حاليا. تحليل المسارات و Co-Pilot باقيين خدامين عادي.",
   },
 };
