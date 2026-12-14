@@ -634,7 +634,7 @@ export function TacticalMap({
           /styles\/(dark|positron)|failed to load style/i.test(msg))
       ) {
         fallbackAppliedBasemapRef.current = basemap;
-        map.setStyle(buildRasterFallbackStyle(basemap, is3D));
+        map.setStyle(buildRasterFallbackStyle(basemap, is3D), { diff: false });
       }
     });
 
@@ -676,7 +676,7 @@ export function TacticalMap({
       if (usedFallback) {
         fallbackAppliedBasemapRef.current = basemap;
       }
-      mapRef.current.setStyle(style);
+      mapRef.current.setStyle(style, { diff: false });
     }
 
     void applyBasemap();

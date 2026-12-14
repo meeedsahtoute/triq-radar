@@ -129,13 +129,29 @@ describe("3D MapLibre Obsidian Style Transforms & Fallbacks", () => {
     expect(bldg2D?.layout).toMatchObject({ visibility: "none" });
   });
 
-  it("builds valid 3D satellite and raster fallback styles", () => {
+  it("builds valid 3D satellite and raster fallback styles with 256px tiles and correct URL coordinate order", () => {
     const sat = buildSatellite3DStyle(true);
-    expect(sat.sources["esri-sat"]).toBeDefined();
+    const esriSource = sat.sources["esri-sat"];
+    expect(esriSource).toBeDefined();
+    expect(esriSource).toMatchObject({
+      type: "raster",
+      tileSize: 256,
+      maxzoom: 19,
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      ],
+    });
     expect(sat.terrain?.source).toBe("terrain-dem");
 
     const fallback = buildRasterFallbackStyle("dark", true);
-    expect(fallback.sources["osm-raster"]).toBeDefined();
+    const osmSource = fallback.sources["osm-raster"];
+    expect(osmSource).toBeDefined();
+    expect(osmSource).toMatchObject({
+      type: "raster",
+      tileSize: 256,
+      maxzoom: 19,
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+    });
     expect(fallback.terrain?.source).toBe("terrain-dem");
   });
 });

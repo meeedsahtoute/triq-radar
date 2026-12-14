@@ -26,7 +26,7 @@ export const TERRARIUM_DEM_SOURCE: RasterDEMSourceSpecification = {
 };
 
 export const ESRI_SATELLITE_TILES = [
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}",
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
 ];
 
 export const OSM_RASTER_TILES = [
@@ -321,7 +321,7 @@ export function buildSatellite3DStyle(is3D: boolean): StyleSpecification {
         type: "raster",
         tiles: ESRI_SATELLITE_TILES,
         tileSize: 256,
-        maxzoom: 18,
+        maxzoom: 19,
         attribution: "Esri World Imagery",
       },
       "terrain-dem": TERRARIUM_DEM_SOURCE,
@@ -337,8 +337,7 @@ export function buildSatellite3DStyle(is3D: boolean): StyleSpecification {
         type: "raster",
         source: "esri-sat",
         paint: {
-          "raster-saturation": -0.08,
-          "raster-contrast": 0.08,
+          "raster-resampling": "linear",
         },
       },
     ],
