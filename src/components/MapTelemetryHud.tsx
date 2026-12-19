@@ -1,11 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Check, Copy } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 interface MapTelemetryHudProps {
-  map: MapLibreMap | null;
+  mapRef: RefObject<MapLibreMap | null>;
+  ready: boolean;
   hidden?: boolean;
 }
 
@@ -58,7 +65,8 @@ async function writeClipboard(text: string): Promise<void> {
 }
 
 export function MapTelemetryHud({
-  map,
+  mapRef,
+  ready,
   hidden = false,
 }: MapTelemetryHudProps) {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
@@ -67,6 +75,8 @@ export function MapTelemetryHud({
   const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (!ready) return;
+    const map = mapRef.current;
     if (!map) return;
 
     const scheduleSync = () => {
@@ -81,6 +91,10 @@ export function MapTelemetryHud({
     };
 
     scheduleSync();
+    setTelemetry((prev) => {
+      const next = readMapTelemetry(map);
+      return prev && isSameTelemetry(prev, next) ? prev : next;
+    });
     map.on("move", scheduleSync);
     map.on("zoom", scheduleSync);
     map.on("pitch", scheduleSync);
@@ -96,7 +110,7 @@ export function MapTelemetryHud({
         rafRef.current = null;
       }
     };
-  }, [map]);
+  }, [mapRef, ready]);
 
   useEffect(() => {
     return () => {
@@ -106,7 +120,7 @@ export function MapTelemetryHud({
     };
   }, []);
 
-  const snapshot = telemetry ?? (map ? readMapTelemetry(map) : null);
+  const snapshot = telemetry;
   const coordsText = snapshot
     ? `${snapshot.lat.toFixed(5)}, ${snapshot.lng.toFixed(5)}`
     : "";
@@ -128,7 +142,7 @@ export function MapTelemetryHud({
     }
   }, [coordsText]);
 
-  if (!snapshot || hidden) return null;
+  if (!ready || !snapshot || hidden) return null;
 
   return (
     <div className="pointer-events-auto fixed start-3 top-[64px] z-[860] md:start-auto md:end-4 md:top-[68px]">

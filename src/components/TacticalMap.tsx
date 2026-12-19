@@ -1356,7 +1356,8 @@ export function TacticalMap({
       />
 
       <MapTelemetryHud
-        map={mapReady ? mapRef.current : null}
+        mapRef={mapRef}
+        ready={mapReady}
         hidden={coPilotActive || isPickingLocation}
       />
 
