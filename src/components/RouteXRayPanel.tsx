@@ -127,8 +127,10 @@ function PlaceAutocompleteInput({
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-zinc-900/90 px-3 py-2 pe-10 transition focus-within:border-blue-500/60 focus-within:ring-2 focus-within:ring-blue-500/15">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClassName}`} />
+      <div className="triq-field flex items-center gap-2.5 rounded-xl px-3 py-2.5 pe-11">
+        <span
+          className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/10 ${dotClassName}`}
+        />
         <input
           type="text"
           value={value}
@@ -144,23 +146,23 @@ function PlaceAutocompleteInput({
             setOpen(true);
           }}
           placeholder={placeholder}
-          className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+          className="w-full bg-transparent text-[13px] font-medium text-ink placeholder:font-normal placeholder:text-ink-muted focus:outline-none"
         />
         {loading ? (
           <Loader2
-            className="h-3.5 w-3.5 shrink-0 animate-spin text-zinc-400"
+            className="h-3.5 w-3.5 shrink-0 animate-spin text-ink-secondary"
             strokeWidth={1.75}
           />
         ) : selectedPlace ? (
           <MapPin
-            className="h-3.5 w-3.5 shrink-0 text-blue-400"
+            className="h-3.5 w-3.5 shrink-0 text-accent-ink"
             strokeWidth={1.75}
           />
         ) : null}
       </div>
 
       {open && displaySuggestions.length > 0 && (
-        <ul className="triq-scroll absolute inset-x-0 top-full z-[950] mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-white/12 bg-zinc-950/98 p-1 shadow-xl">
+        <ul className="triq-scroll absolute inset-x-0 top-full z-[950] mt-2 max-h-56 overflow-y-auto rounded-xl border border-white/12 bg-elevated p-1.5 shadow-[0_16px_36px_rgba(0,0,0,0.45)]">
           {displaySuggestions.map((place) => (
             <li key={place.id}>
               <button
@@ -169,17 +171,17 @@ function PlaceAutocompleteInput({
                   onSelectPlace(place);
                   setOpen(false);
                 }}
-                className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-start text-[12px] transition hover:bg-white/[0.07]"
+                className="triq-focus flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12px] transition hover:bg-white/[0.06]"
               >
                 <MapPin
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-secondary"
                   strokeWidth={1.75}
                 />
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-zinc-100">
+                  <div className="truncate font-medium text-ink">
                     {place.shortName}
                   </div>
-                  <div className="truncate text-[11px] text-zinc-500">
+                  <div className="truncate text-[11px] text-ink-muted">
                     {place.displayName}
                   </div>
                 </div>
@@ -205,9 +207,9 @@ function TimelineHazardIcon({ hazard }: { hazard: DetectedHazard }) {
 function getHazardClasses(hazard: DetectedHazard) {
   if (hazard.kind === "fixed_radar") {
     return {
-      iconBox: "border-zinc-700 bg-zinc-800/90 text-zinc-300",
-      railDot: "bg-zinc-400",
-      badge: "border-zinc-700 bg-zinc-800 text-zinc-300",
+      iconBox: "border-white/10 bg-elevated text-ink-secondary",
+      railDot: "bg-ink-secondary",
+      badge: "border-white/10 bg-elevated text-ink-secondary",
     };
   }
   if (hazard.kind === "ambush_zone") {
@@ -244,14 +246,14 @@ function RiskRing({
 
   const strokeColor =
     riskLevel === "clear"
-      ? "#22c55e"
+      ? "#34d399"
       : riskLevel === "caution"
-        ? "#d97706"
-        : "#ef4444";
+        ? "#fbbf24"
+        : "#f87171";
 
   return (
-    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-      <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56">
+    <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+      <svg className="h-16 w-16 -rotate-90" viewBox="0 0 56 56">
         <circle
           cx="28"
           cy="28"
@@ -277,10 +279,10 @@ function RiskRing({
         dir="ltr"
         className="absolute inset-0 flex flex-col items-center justify-center tabular-nums"
       >
-        <span className="text-[13px] font-semibold text-zinc-100 leading-none">
+        <span className="text-[15px] font-semibold leading-none text-ink">
           {score}
         </span>
-        <span className="mt-0.5 text-[9px] text-zinc-500 leading-none">
+        <span className="mt-0.5 text-[10px] leading-none text-ink-muted">
           /100
         </span>
       </div>
@@ -290,25 +292,25 @@ function RiskRing({
 
 function RouteScanSkeleton() {
   return (
-    <div className="space-y-3 p-3.5 animate-pulse">
-      <div className="rounded-xl border border-white/[0.06] bg-zinc-900/60 p-3">
+    <div className="animate-pulse space-y-3 p-4">
+      <div className="triq-card p-3.5">
         <div className="flex items-center gap-3">
-          <div className="h-14 w-14 rounded-full bg-zinc-800" />
+          <div className="h-16 w-16 rounded-full bg-white/[0.06]" />
           <div className="flex-1 space-y-2">
-            <div className="h-3.5 w-28 rounded bg-zinc-800" />
-            <div className="h-3 w-full rounded bg-zinc-800/70" />
+            <div className="h-3.5 w-28 rounded bg-white/[0.07]" />
+            <div className="h-3 w-full rounded bg-white/[0.05]" />
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          <div className="h-11 rounded-lg bg-zinc-800/70" />
-          <div className="h-11 rounded-lg bg-zinc-800/70" />
-          <div className="h-11 rounded-lg bg-zinc-800/70" />
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="h-12 rounded-xl bg-white/[0.05]" />
+          <div className="h-12 rounded-xl bg-white/[0.05]" />
+          <div className="h-12 rounded-xl bg-white/[0.05]" />
         </div>
       </div>
       <div className="space-y-2">
-        <div className="h-16 rounded-xl bg-zinc-900/60" />
-        <div className="h-16 rounded-xl bg-zinc-900/60" />
-        <div className="h-16 rounded-xl bg-zinc-900/60" />
+        <div className="h-16 rounded-2xl bg-white/[0.04]" />
+        <div className="h-16 rounded-2xl bg-white/[0.04]" />
+        <div className="h-16 rounded-2xl bg-white/[0.04]" />
       </div>
     </div>
   );
@@ -467,24 +469,26 @@ export function RouteXRayPanel({
   if (desktopCollapsed) {
     return (
       <>
-        <div className="triq-glass pointer-events-auto fixed start-4 top-4 z-[850] hidden items-center gap-2 rounded-xl px-3 py-2 md:flex">
+        <div className="triq-glass pointer-events-auto fixed start-4 top-4 z-[850] hidden items-center gap-2 rounded-2xl px-3.5 py-2.5 md:flex">
           <button
             type="button"
             onClick={onToggleDesktopCollapsed}
             title={t.panelExpand}
-            className="flex items-center gap-2.5 text-start focus:outline-none"
+            className="triq-focus flex items-center gap-2.5 rounded-lg text-start"
           >
-            <Radar className="h-4 w-4 text-blue-400" strokeWidth={1.75} />
-            <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-elevated text-accent-ink">
+              <Radar className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <span className="text-[13px] font-semibold tracking-tight text-ink">
               {t.appName}
             </span>
             {xrayResult && (
-              <span className="tabular-nums rounded border border-white/10 bg-zinc-900 px-1.5 py-0.5 text-[11px] text-zinc-300">
+              <span className="tabular-nums rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
                 {xrayResult.totalDistanceKm} km
               </span>
             )}
             <PanelLeftOpen
-              className="h-4 w-4 text-zinc-400 hover:text-zinc-100"
+              className="h-4 w-4 text-ink-muted"
               strokeWidth={1.75}
             />
           </button>
@@ -501,8 +505,8 @@ export function RouteXRayPanel({
           : undefined
       }
       className={`triq-glass pointer-events-auto fixed z-[850] flex flex-col transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
-        bottom-0 inset-x-0 rounded-t-2xl md:bottom-auto md:inset-x-auto md:start-4 md:top-4 md:w-[372px] md:max-h-[calc(100dvh-32px)] md:rounded-2xl
-        ${mobileExpanded ? "h-[78dvh] md:h-[calc(100dvh-32px)]" : "h-[138px] md:h-[calc(100dvh-32px)]"}`}
+        bottom-0 inset-x-0 rounded-t-[22px] md:bottom-auto md:inset-x-auto md:start-4 md:top-4 md:w-[372px] md:max-h-[calc(100dvh-32px)] md:rounded-2xl
+        ${mobileExpanded ? "h-[82dvh] md:h-[calc(100dvh-32px)]" : "h-[144px] md:h-[calc(100dvh-32px)]"}`}
     >
       {/* Mobile Bottom Sheet Grabber + Summary Bar */}
       <div
@@ -514,16 +518,16 @@ export function RouteXRayPanel({
         <button
           type="button"
           onClick={() => onSetMobileExpanded(!mobileExpanded)}
-          className="flex w-full flex-col items-center gap-1.5 px-4 pb-2.5 pt-2 focus:outline-none"
+          className="triq-focus flex min-h-11 w-full flex-col items-center gap-1.5 px-4 pb-2.5 pt-2"
         >
-          <span className="h-1 w-9 rounded-full bg-zinc-700" />
+          <span className="h-1 w-10 rounded-full bg-white/20" />
           <div className="flex w-full items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <Radar
-                className="h-4 w-4 shrink-0 text-blue-400"
+                className="h-4 w-4 shrink-0 text-accent-ink"
                 strokeWidth={1.75}
               />
-              <span className="truncate text-[13px] font-medium text-zinc-100">
+              <span className="truncate text-[13px] font-semibold text-ink">
                 {originPlace && destinationPlace
                   ? `${originPlace.shortName} - ${destinationPlace.shortName}`
                   : t.appName}
@@ -531,13 +535,13 @@ export function RouteXRayPanel({
               {xrayResult && (
                 <span
                   dir="ltr"
-                  className="tabular-nums shrink-0 rounded border border-white/10 bg-zinc-900 px-1.5 py-0.5 text-[11px] text-zinc-300"
+                  className="tabular-nums shrink-0 rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
                 >
                   {xrayResult.totalDistanceKm} km
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-400">
+            <div className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-ink-muted">
               <span>{mobileExpanded ? t.sheetCollapse : t.sheetExpand}</span>
               {mobileExpanded ? (
                 <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
@@ -550,7 +554,7 @@ export function RouteXRayPanel({
 
         {/* Compact mobile quick-presets when collapsed */}
         {!mobileExpanded && (
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 pb-2.5">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 pb-3">
             {ROUTE_PRESETS.slice(0, 4).map((preset) => (
               <button
                 key={preset.id}
@@ -559,7 +563,7 @@ export function RouteXRayPanel({
                   onSelectPreset(preset);
                   onChangeTab("xray");
                 }}
-                className="shrink-0 rounded-lg border border-white/[0.08] bg-zinc-900/90 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-white/20 hover:text-zinc-100"
+                className="triq-focus shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-white/20 hover:bg-white/[0.07] hover:text-ink"
               >
                 {language === "dar" ? preset.labelDar : preset.labelFr}
               </button>
@@ -569,16 +573,16 @@ export function RouteXRayPanel({
       </div>
 
       {/* Desktop Panel Header */}
-      <div className="hidden shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3 md:flex">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-blue-400">
+      <div className="hidden shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3.5 md:flex">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-elevated text-accent-ink">
             <Radar className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[14px] font-semibold tracking-tight text-zinc-100 leading-tight">
+            <div className="truncate text-[15px] font-semibold leading-tight tracking-tight text-ink">
               {t.appName}
             </div>
-            <div className="truncate text-[11px] text-zinc-500 leading-tight">
+            <div className="mt-0.5 truncate text-[11px] leading-tight text-ink-muted">
               {t.tagline}
             </div>
           </div>
@@ -590,7 +594,7 @@ export function RouteXRayPanel({
             onClick={onOpenInfo}
             title={t.infoTitle}
             aria-label={t.infoTitle}
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            className="triq-focus rounded-lg p-2 text-ink-muted transition hover:bg-white/[0.06] hover:text-ink"
           >
             <Info className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -599,7 +603,7 @@ export function RouteXRayPanel({
             onClick={onToggleDesktopCollapsed}
             title={t.panelCollapse}
             aria-label={t.panelCollapse}
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            className="triq-focus rounded-lg p-2 text-ink-muted transition hover:bg-white/[0.06] hover:text-ink"
           >
             <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -610,9 +614,9 @@ export function RouteXRayPanel({
       <div
         className={`${
           mobileExpanded ? "block" : "hidden md:block"
-        } shrink-0 border-b border-white/[0.06] px-3.5 py-2.5`}
+        } shrink-0 border-b border-white/[0.06] px-4 py-3`}
       >
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.06] bg-zinc-950/75 p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0d10]/70 p-1">
           {(
             [
               { id: "xray" as const, label: t.tabXray },
@@ -630,19 +634,19 @@ export function RouteXRayPanel({
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition ${
+                className={`triq-focus flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition ${
                   active
-                    ? "bg-zinc-800 text-zinc-100 shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                    : "text-ink-muted hover:text-ink-secondary"
                 }`}
               >
                 <span className="truncate">{tab.label}</span>
                 {"count" in tab && (
                   <span
-                    className={`tabular-nums rounded px-1 py-px text-[10px] ${
+                    className={`tabular-nums rounded-md px-1.5 py-px text-[10px] font-semibold ${
                       active
-                        ? "bg-zinc-950 text-zinc-200"
-                        : "bg-zinc-900 text-zinc-400"
+                        ? "bg-white/10 text-ink"
+                        : "bg-white/[0.04] text-ink-muted"
                     }`}
                   >
                     {tab.count}
@@ -663,15 +667,15 @@ export function RouteXRayPanel({
         {/* TAB 1: ROUTE X-RAY */}
         {activeTab === "xray" && (
           <div className="triq-scroll flex-1 overflow-y-auto">
-            <div className="space-y-2.5 border-b border-white/[0.06] p-3.5">
-              <div className="relative flex flex-col gap-1.5">
+            <div className="space-y-3 border-b border-white/[0.06] p-4">
+              <div className="relative flex flex-col gap-2">
                 <PlaceAutocompleteInput
                   value={originInput}
                   placeholder={t.originPlaceholder}
                   selectedPlace={originPlace}
                   onChangeText={onOriginInputChange}
                   onSelectPlace={onSelectOrigin}
-                  dotClassName="bg-zinc-200"
+                  dotClassName="bg-ink-secondary"
                 />
                 <PlaceAutocompleteInput
                   value={destinationInput}
@@ -679,14 +683,14 @@ export function RouteXRayPanel({
                   selectedPlace={destinationPlace}
                   onChangeText={onDestinationInputChange}
                   onSelectPlace={onSelectDestination}
-                  dotClassName="bg-blue-500"
+                  dotClassName="bg-accent"
                 />
                 <button
                   type="button"
                   onClick={onSwapPlaces}
                   title={t.swapRoute}
                   aria-label={t.swapRoute}
-                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded-lg border border-white/10 bg-zinc-950 p-1.5 text-zinc-400 transition hover:border-white/20 hover:text-zinc-100"
+                  className="triq-control triq-focus absolute end-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-ink-secondary"
                 >
                   <ArrowUpDown className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
@@ -696,7 +700,7 @@ export function RouteXRayPanel({
                 type="button"
                 disabled={!originPlace || !destinationPlace || loadingRoute}
                 onClick={onScanRoute}
-                className="flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-3 text-[13px] font-medium text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-45 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                className="triq-btn-primary triq-focus flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {loadingRoute ? (
                   <>
@@ -715,7 +719,7 @@ export function RouteXRayPanel({
               </button>
 
               <div>
-                <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                   {t.presetsLabel}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -728,10 +732,10 @@ export function RouteXRayPanel({
                         key={preset.id}
                         type="button"
                         onClick={() => onSelectPreset(preset)}
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                        className={`triq-focus rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                           isActive
-                            ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
-                            : "border-white/[0.08] bg-zinc-900/70 text-zinc-300 hover:border-white/20 hover:text-zinc-100"
+                            ? "border-accent/40 bg-accent-soft text-accent-ink"
+                            : "border-white/[0.08] bg-white/[0.03] text-ink-secondary hover:border-white/20 hover:bg-white/[0.06] hover:text-ink"
                         }`}
                       >
                         {language === "dar" ? preset.labelDar : preset.labelFr}
@@ -741,16 +745,16 @@ export function RouteXRayPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.06] bg-zinc-950/75 p-1 text-[11px] font-medium">
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0d10]/70 p-1 text-[11px] font-medium">
                 {(["car", "moto", "truck"] as const).map((vc) => (
                   <button
                     key={vc}
                     type="button"
                     onClick={() => onChangeVehicleClass(vc)}
-                    className={`rounded-lg px-2 py-1 transition ${
+                    className={`triq-focus rounded-lg px-2 py-1.5 transition ${
                       vehicleClass === vc
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-500 hover:text-zinc-300"
+                        ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                        : "text-ink-muted hover:text-ink-secondary"
                     }`}
                   >
                     {t.vehicleClasses[vc]}
@@ -760,22 +764,22 @@ export function RouteXRayPanel({
 
               {offlineRoutes.length > 0 && (
                 <div>
-                  <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                  <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                     {t.offlineSavedSection}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {offlineRoutes.map((saved) => (
                       <div
                         key={saved.id}
-                        className="inline-flex items-center overflow-hidden rounded-lg border border-white/10 bg-zinc-900/90 text-[11px]"
+                        className="inline-flex items-center overflow-hidden rounded-lg border border-white/10 bg-white/[0.04] text-[11px]"
                       >
                         <button
                           type="button"
                           onClick={() => onLoadOfflineRoute(saved)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-zinc-200 transition hover:bg-white/[0.06]"
+                          className="triq-focus inline-flex items-center gap-1.5 px-2.5 py-1.5 text-ink-secondary transition hover:bg-white/[0.06] hover:text-ink"
                         >
                           <BookmarkCheck
-                            className="h-3 w-3 text-blue-400"
+                            className="h-3.5 w-3.5 text-accent-ink"
                             strokeWidth={1.75}
                           />
                           <span>
@@ -788,9 +792,9 @@ export function RouteXRayPanel({
                           type="button"
                           aria-label={t.cancelBtn}
                           onClick={() => onDeleteOfflineRoute(saved.id)}
-                          className="border-s border-white/[0.08] px-1.5 py-1 text-zinc-500 transition hover:bg-red-500/15 hover:text-red-300"
+                          className="triq-focus self-stretch border-s border-white/[0.08] px-2 text-ink-muted transition hover:bg-red-500/15 hover:text-red-300"
                         >
-                          <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                       </div>
                     ))}
@@ -805,18 +809,18 @@ export function RouteXRayPanel({
                       key={route.id}
                       type="button"
                       onClick={() => onSelectRouteIndex(idx)}
-                      className={`flex-1 rounded-lg border px-2.5 py-1.5 text-start transition ${
+                      className={`triq-focus flex-1 rounded-xl border px-3 py-2 text-start transition ${
                         idx === selectedRouteIndex
-                          ? "border-blue-500/40 bg-blue-500/12 text-zinc-100"
-                          : "border-white/[0.08] bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
+                          ? "border-accent/40 bg-accent-soft text-ink"
+                          : "triq-card text-ink-secondary hover:border-white/15 hover:text-ink"
                       }`}
                     >
-                      <div className="text-[11px] font-medium">
+                      <div className="text-[11px] font-semibold">
                         {idx === 0 ? t.primaryRoute : `${t.altRoute} ${idx}`}
                       </div>
                       <div
                         dir="ltr"
-                        className="tabular-nums text-[10px] text-zinc-400"
+                        className="tabular-nums text-[10px] text-ink-muted"
                       >
                         {(route.distanceMeters / 1000).toFixed(1)} km ·{" "}
                         {formatDurationMinutes(
@@ -832,20 +836,20 @@ export function RouteXRayPanel({
             {loadingRoute ? (
               <RouteScanSkeleton />
             ) : !xrayResult ? (
-              <div className="flex flex-col items-center justify-center px-5 py-10 text-center">
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-zinc-900 text-zinc-400">
+              <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-elevated text-ink-muted">
                   <Radar className="h-5 w-5" strokeWidth={1.75} />
                 </div>
-                <h2 className="text-[13px] font-medium text-zinc-200">
+                <h2 className="text-[14px] font-semibold text-ink">
                   {t.noRouteSelectedTitle}
                 </h2>
-                <p className="mt-1 max-w-[260px] text-[12px] leading-relaxed text-zinc-500">
+                <p className="mt-1.5 max-w-[260px] text-[12px] leading-relaxed text-ink-secondary">
                   {t.noRouteSelectedHint}
                 </p>
               </div>
             ) : (
               <>
-                <div className="border-b border-white/[0.06] bg-zinc-900/35 p-3.5">
+                <div className="border-b border-white/[0.06] bg-white/[0.015] p-4">
                   <div className="flex items-center justify-between gap-3">
                     <RiskRing
                       score={xrayResult.riskScore}
@@ -854,59 +858,59 @@ export function RouteXRayPanel({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${riskBadgeClass}`}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold tracking-wide ${riskBadgeClass}`}
                         >
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                           <span>{t.riskBadges[xrayResult.riskLevel]}</span>
                         </span>
                         <span
                           dir="ltr"
-                          className="tabular-nums text-[11px] text-zinc-400"
+                          className="tabular-nums text-[11px] font-medium text-ink-secondary"
                         >
                           {xrayResult.totalDistanceKm} km ·{" "}
                           {formatDurationMinutes(xrayResult.durationMinutes)}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-ink-secondary">
                         {t.riskDescriptions[xrayResult.riskLevel]}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
-                    <div className="rounded-lg border border-white/[0.07] bg-zinc-950/70 px-2 py-1.5">
-                      <div className="tabular-nums text-[14px] font-semibold text-zinc-100">
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl border border-white/[0.07] bg-[#0b0d10]/55 px-2 py-2">
+                      <div className="tabular-nums text-[15px] font-semibold text-ink">
                         {xrayResult.counts.fixedRadars}
                       </div>
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="mt-0.5 text-[10px] text-ink-muted">
                         {t.fixedCountLabel}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-white/[0.07] bg-zinc-950/70 px-2 py-1.5">
+                    <div className="rounded-xl border border-white/[0.07] bg-[#0b0d10]/55 px-2 py-2">
                       <div
-                        className={`tabular-nums text-[14px] font-semibold ${
+                        className={`tabular-nums text-[15px] font-semibold ${
                           xrayResult.counts.liveReports > 0
-                            ? "text-red-400"
-                            : "text-zinc-100"
+                            ? "text-red-300"
+                            : "text-ink"
                         }`}
                       >
                         {xrayResult.counts.liveReports}
                       </div>
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="mt-0.5 text-[10px] text-ink-muted">
                         {t.liveCountLabel}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-white/[0.07] bg-zinc-950/70 px-2 py-1.5">
+                    <div className="rounded-xl border border-white/[0.07] bg-[#0b0d10]/55 px-2 py-2">
                       <div
-                        className={`tabular-nums text-[14px] font-semibold ${
+                        className={`tabular-nums text-[15px] font-semibold ${
                           xrayResult.counts.ambushZones > 0
-                            ? "text-amber-400"
-                            : "text-zinc-100"
+                            ? "text-amber-300"
+                            : "text-ink"
                         }`}
                       >
                         {xrayResult.counts.ambushZones}
                       </div>
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="mt-0.5 text-[10px] text-ink-muted">
                         {t.ambushCountLabel}
                       </div>
                     </div>
@@ -917,9 +921,9 @@ export function RouteXRayPanel({
                     (weatherSummary && weatherSummary.status === "ok")) && (
                     <div className="mt-2.5 space-y-1.5">
                       {loadingWeather && !weatherSummary ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-zinc-950/75 px-2.5 py-1.5 text-[11px] text-zinc-400">
+                        <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-[#0b0d10]/55 px-3 py-2 text-[11px] text-ink-secondary">
                           <Loader2
-                            className="h-3.5 w-3.5 animate-spin text-zinc-500"
+                            className="h-3.5 w-3.5 animate-spin text-ink-muted"
                             strokeWidth={1.75}
                           />
                           <span>{t.weatherSectionLabel}...</span>
@@ -954,10 +958,10 @@ export function RouteXRayPanel({
                           return (
                             <>
                               <div
-                                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
                                   hasAnyHazard
                                     ? "border-amber-500/30 bg-amber-500/[0.07] text-amber-200"
-                                    : "border-white/[0.07] bg-zinc-950/75 text-zinc-300"
+                                    : "border-white/[0.07] bg-[#0b0d10]/55 text-ink-secondary"
                                 }`}
                               >
                                 <span className="flex items-center gap-1.5 font-medium">
@@ -978,7 +982,7 @@ export function RouteXRayPanel({
                                     />
                                   ) : (
                                     <Sun
-                                      className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary"
                                       strokeWidth={1.75}
                                     />
                                   )}
@@ -986,7 +990,7 @@ export function RouteXRayPanel({
                                 </span>
                                 <span
                                   dir="ltr"
-                                  className="tabular-nums text-[10px] text-zinc-400"
+                                  className="tabular-nums text-[10px] text-ink-muted"
                                 >
                                   {tempText} · {weatherSummary.maxWindKmh} km/h
                                 </span>
@@ -1051,22 +1055,22 @@ export function RouteXRayPanel({
                   )}
 
                   {/* ADM Toll Estimate & Save Route Offline Row */}
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     {tollEstimate ? (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-zinc-950/80 px-2.5 py-1 text-[11px]">
-                        <span className="text-zinc-400">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0b0d10]/55 px-2.5 py-1.5 text-[11px]">
+                        <span className="text-ink-muted">
                           {t.tollEstimateLabel}:
                         </span>
                         <span
                           dir="ltr"
-                          className="tabular-nums font-semibold text-zinc-100"
+                          className="tabular-nums font-semibold text-ink"
                         >
                           {tollEstimate.selectedClassDh} DH (
                           {tollEstimate.selectedClassLabel})
                         </span>
                         <span
                           dir="ltr"
-                          className="tabular-nums text-[10px] text-zinc-500"
+                          className="tabular-nums text-[10px] text-ink-muted"
                         >
                           · Cl.1 {tollEstimate.totalClass1Dh} / Cl.2{" "}
                           {tollEstimate.totalClass2Dh} / Cl.3{" "}
@@ -1080,10 +1084,10 @@ export function RouteXRayPanel({
                     <button
                       type="button"
                       onClick={onSaveOfflineRoute}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`triq-focus inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                         isCurrentRouteSavedOffline
-                          ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
-                          : "border-white/10 bg-zinc-900 text-zinc-300 hover:border-white/20 hover:text-white"
+                          ? "border-accent/35 bg-accent-soft text-accent-ink"
+                          : "border-white/10 bg-white/[0.04] text-ink-secondary hover:border-white/20 hover:bg-white/[0.07] hover:text-ink"
                       }`}
                     >
                       {isCurrentRouteSavedOffline ? (
@@ -1102,10 +1106,10 @@ export function RouteXRayPanel({
 
                 <div className="p-3.5">
                   <div className="mb-2.5 flex items-center justify-between">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                       {t.timelineTitle}
                     </span>
-                    <span className="tabular-nums text-[11px] text-zinc-500">
+                    <span className="tabular-nums text-[11px] text-ink-muted">
                       {xrayResult.hazards.length} pts
                     </span>
                   </div>
@@ -1115,7 +1119,7 @@ export function RouteXRayPanel({
                       <p className="text-[12px] font-medium text-emerald-400">
                         {t.timelineEmptyTitle}
                       </p>
-                      <p className="mt-1 text-[11px] text-zinc-400">
+                      <p className="mt-1 text-[11px] text-ink-secondary">
                         {t.timelineEmptyHint}
                       </p>
                     </div>
@@ -1131,8 +1135,8 @@ export function RouteXRayPanel({
                             onClick={() => onFocusHazard(hazard)}
                             className={`relative flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-start transition ${
                               isSelected
-                                ? "border-blue-500/45 bg-blue-500/10"
-                                : "border-white/[0.07] bg-zinc-900/60 hover:border-white/15 hover:bg-zinc-900"
+                                ? "border-accent/45 bg-accent-soft"
+                                : "border-white/[0.07] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.06]"
                             }`}
                           >
                             <span
@@ -1147,7 +1151,7 @@ export function RouteXRayPanel({
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center justify-between gap-1">
-                                <span className="font-mono tabular-nums text-[11px] font-medium text-blue-400">
+                                <span className="font-mono tabular-nums text-[11px] font-medium text-accent-ink">
                                   {t.kmPrefix} {hazard.kmMarker.toFixed(1)}
                                 </span>
                                 <div className="flex items-center gap-1">
@@ -1161,7 +1165,7 @@ export function RouteXRayPanel({
                                       typeof adjustedLimit === "number" && (
                                         <span
                                           dir="ltr"
-                                          className="tabular-nums rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200"
+                                          className="tabular-nums rounded border border-white/10 bg-elevated px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary"
                                         >
                                           {adjustedLimit} km/h
                                         </span>
@@ -1170,7 +1174,7 @@ export function RouteXRayPanel({
                                   })()}
                                   {hazard.kind === "live_report" &&
                                     hazard.expiresAt && (
-                                      <span className="tabular-nums rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                      <span className="tabular-nums rounded border border-white/10 bg-canvas px-1.5 py-0.5 text-[10px] text-ink-secondary">
                                         {formatCountdown(
                                           hazard.expiresAt,
                                           nowMs,
@@ -1190,11 +1194,11 @@ export function RouteXRayPanel({
                               </div>
 
                               <div className="mt-0.5 flex items-center gap-1.5">
-                                <span className="truncate text-[12px] font-medium text-zinc-100">
+                                <span className="truncate text-[12px] font-medium text-ink">
                                   {hazard.title}
                                 </span>
                                 {hazard.source === "telegram" && (
-                                  <span className="shrink-0 rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[9px] text-zinc-300">
+                                  <span className="shrink-0 rounded border border-white/10 bg-elevated px-1.5 py-0.5 text-[9px] text-ink-secondary">
                                     {t.viaTelegramTag}
                                   </span>
                                 )}
@@ -1205,11 +1209,11 @@ export function RouteXRayPanel({
                                 )}
                               </div>
 
-                              <div className="mt-0.5 line-clamp-2 text-[11px] text-zinc-400">
+                              <div className="mt-0.5 line-clamp-2 text-[11px] text-ink-secondary">
                                 {hazard.subtitle}
                               </div>
 
-                              <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-500">
+                              <div className="mt-1.5 flex items-center justify-between text-[10px] text-ink-muted">
                                 <span className="tabular-nums">
                                   ±{hazard.distanceFromRouteMeters}m (
                                   {t.bufferTag})
@@ -1225,10 +1229,10 @@ export function RouteXRayPanel({
                                           : "community_estimate");
                                     const badgeClass =
                                       status === "osm_verified"
-                                        ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                                        ? "border-accent/35 bg-accent-soft text-accent-ink"
                                         : status === "lufop_verified"
                                           ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300"
-                                          : "border-white/10 bg-zinc-950 text-zinc-400";
+                                          : "border-white/10 bg-canvas text-ink-secondary";
                                     return (
                                       <span
                                         className={`font-mono rounded border px-1.5 py-0.5 text-[9px] ${badgeClass}`}
@@ -1238,7 +1242,7 @@ export function RouteXRayPanel({
                                     );
                                   })()}
                                 {hazard.kind === "live_report" && (
-                                  <span className="inline-flex items-center gap-1 tabular-nums text-zinc-400">
+                                  <span className="inline-flex items-center gap-1 tabular-nums text-ink-secondary">
                                     <ThumbsUp
                                       className="h-2.5 w-2.5 text-emerald-400"
                                       strokeWidth={1.75}
@@ -1296,7 +1300,7 @@ export function RouteXRayPanel({
             />
 
             <div className="space-y-2.5 border-t border-white/[0.06] pt-3.5">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                 {t.mapDropSectionTitle}
               </div>
               <div className="grid grid-cols-1 gap-2">
@@ -1312,7 +1316,7 @@ export function RouteXRayPanel({
                   <button
                     type="button"
                     onClick={onStartPickLocation}
-                    className="flex h-9 items-center justify-center gap-2 rounded-xl border border-white/10 bg-zinc-900 px-3 text-[12px] font-medium text-zinc-100 transition hover:border-white/20 hover:bg-zinc-800"
+                    className="flex h-9 items-center justify-center gap-2 rounded-xl border border-white/10 bg-elevated px-3 text-[12px] font-medium text-ink transition hover:border-white/20 hover:bg-white/[0.06]"
                   >
                     <Crosshair className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>{t.pickOnMapBtn}</span>
@@ -1322,7 +1326,7 @@ export function RouteXRayPanel({
                 <button
                   type="button"
                   onClick={onUseGpsForReport}
-                  className="flex h-9 items-center justify-center gap-2 rounded-xl border border-white/10 bg-zinc-900/60 px-3 text-[12px] font-medium text-zinc-300 transition hover:border-white/20 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="flex h-9 items-center justify-center gap-2 rounded-xl border border-white/10 bg-elevated px-3 text-[12px] font-medium text-ink-secondary transition hover:border-white/20 hover:bg-white/[0.06] hover:text-ink"
                 >
                   <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t.useMyGpsBtn}</span>
@@ -1339,16 +1343,16 @@ export function RouteXRayPanel({
           mobileExpanded ? "flex" : "hidden md:flex"
         } shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] px-3.5 py-2`}
       >
-        <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-zinc-950/75 p-0.5 text-[11px]">
+        <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#0b0d10]/60 p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => {
               if (dataMode !== "demo") onToggleDataMode();
             }}
-            className={`rounded-md px-2 py-1 font-medium transition ${
+            className={`triq-focus rounded-md px-2 py-1 font-medium transition ${
               dataMode === "demo"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-500 hover:text-zinc-300"
+                ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                : "text-ink-muted hover:text-ink"
             }`}
           >
             {t.demoModeLabel}
@@ -1358,10 +1362,10 @@ export function RouteXRayPanel({
             onClick={() => {
               if (dataMode !== "live") onToggleDataMode();
             }}
-            className={`rounded-md px-2 py-1 font-medium transition ${
+            className={`triq-focus rounded-md px-2 py-1 font-medium transition ${
               dataMode === "live"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-500 hover:text-zinc-300"
+                ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                : "text-ink-muted hover:text-ink"
             }`}
           >
             {t.liveOnlyLabel}
@@ -1374,7 +1378,7 @@ export function RouteXRayPanel({
               type="button"
               onClick={onResetDemo}
               title={t.resetDemoBtn}
-              className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-zinc-900 px-2 py-1 text-[11px] text-zinc-400 transition hover:border-white/15 hover:text-zinc-200"
+              className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-elevated px-2 py-1 text-[11px] text-ink-secondary transition hover:border-white/15 hover:text-ink"
             >
               <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
               <span>{t.resetDemoBtn}</span>
@@ -1384,7 +1388,7 @@ export function RouteXRayPanel({
             type="button"
             onClick={onOpenInfo}
             aria-label={t.infoTitle}
-            className="rounded-md p-1.5 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200 md:hidden"
+            className="rounded-md p-1.5 text-ink-muted transition hover:bg-white/[0.06] hover:text-ink md:hidden"
           >
             <Info className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>

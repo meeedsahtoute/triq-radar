@@ -1,25 +1,41 @@
 @import "tailwindcss";
 
 :root {
-  --surface-canvas: #09090b;
-  --surface-panel: rgba(15, 16, 19, 0.92);
-  --surface-elevated: rgba(24, 25, 29, 0.96);
-  --surface-input: rgba(10, 11, 13, 0.85);
+  --surface-canvas: #0b0d10;
+  --surface-panel: rgba(17, 20, 24, 0.94);
+  --surface-elevated: #171b21;
+  --surface-input: #0e1115;
+  --surface-hover: #1c2129;
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-primary: #f5f7fa;
+  --text-secondary: #b4bcc8;
+  --text-muted: #8a94a3;
   --accent-route: #3b82f6;
-  --signal-danger: #ef4444;
+  --accent-action: #2563eb;
+  --accent-action-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --accent-text: #93c5fd;
+  --signal-danger: #dc2626;
   --signal-warning: #d97706;
-  --signal-clear: #22c55e;
+  --signal-clear: #16a34a;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
   --color-background: var(--surface-canvas);
   --color-foreground: var(--text-primary);
+  --color-canvas: var(--surface-canvas);
+  --color-panel: var(--surface-panel);
+  --color-elevated: var(--surface-elevated);
+  --color-input: var(--surface-input);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-accent: var(--accent-action);
+  --color-accent-hover: var(--accent-action-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-text);
   --font-sans: var(--font-inter), var(--font-cairo), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
@@ -39,8 +55,8 @@ body {
 
 /* Disciplined custom scrollbars */
 .triq-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 .triq-scroll::-webkit-scrollbar-track {
@@ -48,23 +64,103 @@ body {
 }
 
 .triq-scroll::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.22);
+  background: rgba(180, 188, 200, 0.2);
   border-radius: 9999px;
 }
 
 .triq-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(161, 161, 170, 0.4);
+  background: rgba(180, 188, 200, 0.36);
 }
 
-/* Obsidian Glass Surface Utility */
+/* Elevated map overlay surface: restrained blur, crisp hairline, soft depth */
 .triq-glass {
-  background: rgba(14, 14, 18, 0.82);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 20px 50px rgba(0, 0, 0, 0.65);
+  background: var(--surface-panel);
+  backdrop-filter: blur(14px) saturate(1.12);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+}
+
+/* Compact card and control surfaces for panels, lists, and popovers */
+.triq-card {
+  background: rgba(23, 27, 33, 0.62);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+}
+
+.triq-card-interactive {
+  transition:
+    background-color 150ms var(--ease-out-expo),
+    border-color 150ms var(--ease-out-expo);
+}
+
+.triq-card-interactive:hover {
+  background: rgba(28, 33, 41, 0.78);
+  border-color: var(--border-strong);
+}
+
+.triq-control {
+  background: rgba(17, 20, 24, 0.92);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26);
+}
+
+.triq-control:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+/* Inputs & textareas */
+.triq-field {
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  transition:
+    border-color 150ms var(--ease-out-expo),
+    box-shadow 150ms var(--ease-out-expo),
+    background-color 150ms var(--ease-out-expo);
+}
+
+.triq-field:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.triq-field:focus,
+.triq-field:focus-within {
+  border-color: rgba(37, 99, 235, 0.65);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+  outline: none;
+}
+
+.triq-btn-primary {
+  background: var(--accent-action);
+  color: #ffffff;
+  transition:
+    background-color 150ms var(--ease-out-expo),
+    opacity 150ms var(--ease-out-expo);
+}
+
+.triq-btn-primary:hover:not(:disabled) {
+  background: var(--accent-action-hover);
+}
+
+.triq-btn-secondary {
+  background: rgba(23, 27, 33, 0.72);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  transition:
+    background-color 150ms var(--ease-out-expo),
+    border-color 150ms var(--ease-out-expo),
+    color 150ms var(--ease-out-expo);
+}
+
+.triq-btn-secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.triq-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #0b0d10, 0 0 0 4px rgba(37, 99, 235, 0.72);
 }
 
 /* MapLibre GL Spatial Overrides */
@@ -79,35 +175,35 @@ body {
 }
 
 .triq-ml-popup .maplibregl-popup-content {
-  background: rgba(14, 14, 18, 0.94) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(17, 20, 24, 0.98) !important;
+  backdrop-filter: blur(14px) saturate(1.12);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
   color: var(--text-primary) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 20px 48px rgba(0, 0, 0, 0.72) !important;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important;
   padding: 0 !important;
 }
 
 .triq-ml-popup .maplibregl-popup-tip {
-  border-top-color: rgba(14, 14, 18, 0.94) !important;
-  border-bottom-color: rgba(14, 14, 18, 0.94) !important;
-  border-left-color: rgba(14, 14, 18, 0.94) !important;
-  border-right-color: rgba(14, 14, 18, 0.94) !important;
+  border-top-color: rgba(17, 20, 24, 0.98) !important;
+  border-bottom-color: rgba(17, 20, 24, 0.98) !important;
+  border-left-color: rgba(17, 20, 24, 0.98) !important;
+  border-right-color: rgba(17, 20, 24, 0.98) !important;
 }
 
 .triq-ml-popup .maplibregl-popup-close-button {
   color: var(--text-secondary) !important;
   top: 8px !important;
   right: 8px !important;
-  width: 24px !important;
-  height: 24px !important;
-  line-height: 22px !important;
-  border-radius: 6px;
-  font-size: 16px;
-  transition: background-color 150ms var(--ease-out-expo), color 150ms var(--ease-out-expo);
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 26px !important;
+  border-radius: 8px;
+  font-size: 17px;
+  transition:
+    background-color 150ms var(--ease-out-expo),
+    color 150ms var(--ease-out-expo);
 }
 
 .triq-ml-popup .maplibregl-popup-close-button:hover {
@@ -116,7 +212,7 @@ body {
 }
 
 .maplibregl-ctrl-attrib {
-  background: rgba(9, 9, 11, 0.72) !important;
+  background: rgba(11, 13, 16, 0.78) !important;
   color: var(--text-muted) !important;
   font-size: 10px !important;
   border-top-left-radius: 6px;
@@ -171,4 +267,15 @@ body {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -7,8 +7,8 @@ const DynamicTriqRadarApp = dynamic(
   {
     ssr: false,
     loading: () => (
-      <main className="flex h-screen w-screen items-center justify-center bg-[#090B10] font-mono text-xs text-slate-400">
-        TriqRadar • Initialisation...
+      <main className="flex h-screen w-screen items-center justify-center bg-canvas text-xs font-medium tracking-wide text-ink-muted">
+        TriqRadar · Initialisation
       </main>
     ),
   },

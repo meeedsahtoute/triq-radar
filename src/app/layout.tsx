@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090B",
+  themeColor: "#0B0D10",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -47,7 +47,7 @@ export default function RootLayout({
     >
       <body
         suppressHydrationWarning
-        className="h-full bg-[#09090B] text-zinc-100 overflow-hidden selection:bg-blue-500/25 selection:text-zinc-100"
+        className="h-full bg-canvas text-ink overflow-hidden selection:bg-accent/25 selection:text-ink"
       >
         {children}
       </body>

@@ -161,20 +161,20 @@ export function CoPilotHud({
     >
       <div className="triq-glass overflow-hidden rounded-2xl">
         {/* Header Bar */}
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-blue-500" />
-            <span className="text-[12px] font-semibold tracking-tight text-zinc-100">
+            <span className="h-2 w-2 rounded-full bg-accent" />
+            <span className="text-[13px] font-semibold tracking-tight text-ink">
               {t.copilotTitle}
             </span>
             <span
               title={
                 wakeLockActive ? t.copilotWakeLockOn : t.copilotWakeLockOff
               }
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
                 wakeLockActive
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                  : "border-white/10 bg-zinc-900 text-zinc-500"
+                  : "border-white/10 bg-white/[0.04] text-ink-muted"
               }`}
             >
               <Sun className="h-2.5 w-2.5" strokeWidth={1.75} />
@@ -185,7 +185,7 @@ export function CoPilotHud({
           <button
             type="button"
             onClick={onStop}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/35 hover:bg-red-500/10 hover:text-red-300"
+            className="triq-focus inline-flex min-h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-ink-secondary transition hover:border-red-500/35 hover:bg-red-500/10 hover:text-red-300"
           >
             <X className="h-3 w-3" strokeWidth={1.75} />
             <span>{t.copilotStopBtn}</span>
@@ -228,18 +228,18 @@ export function CoPilotHud({
                     </span>
                   )}
                 </div>
-                <div className="truncate text-[12px] font-medium text-white">
+                <div className="truncate text-[12px] font-medium text-ink">
                   {activeBannerAlert.hazard.label}
                 </div>
               </div>
             </div>
 
             <div dir="ltr" className="shrink-0 text-end tabular-nums">
-              <div className="text-[16px] font-semibold leading-none text-white">
+              <div className="text-[16px] font-semibold leading-none text-ink">
                 {activeBannerAlert.distanceMeters} m
               </div>
               {typeof activeBannerAlert.hazard.speedLimit === "number" && (
-                <div className="mt-0.5 text-[10px] text-zinc-300">
+                <div className="mt-0.5 text-[10px] text-ink-secondary">
                   {activeBannerAlert.hazard.speedLimit} km/h
                 </div>
               )}
@@ -253,7 +253,7 @@ export function CoPilotHud({
             className={`flex items-center justify-between gap-2 border-b px-3.5 py-2 text-[11px] ${
               activeAverageSpeedZone.isOverspeed
                 ? "border-red-500/35 bg-red-500/12 text-red-200"
-                : "border-blue-500/25 bg-blue-500/10 text-blue-200"
+                : "border-accent/25 bg-accent-soft text-accent-ink"
             }`}
           >
             <div className="flex min-w-0 items-center gap-2">
@@ -279,23 +279,23 @@ export function CoPilotHud({
         )}
 
         {/* Speedometer & Next Hazard Telemetry */}
-        <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
             <div
-              className={`flex min-w-[74px] flex-col items-center justify-center rounded-xl border px-2.5 py-1.5 ${
+              className={`flex min-w-[76px] flex-col items-center justify-center rounded-xl border px-3 py-2 ${
                 isOverspeed
                   ? "border-red-500/45 bg-red-500/12"
-                  : "border-white/10 bg-zinc-950/80"
+                  : "border-white/10 bg-[#0b0d10]/55"
               }`}
             >
               <span
                 className={`tabular-nums text-[26px] font-semibold leading-none tracking-tight ${
-                  isOverspeed ? "text-red-400" : "text-zinc-100"
+                  isOverspeed ? "text-red-400" : "text-ink"
                 }`}
               >
                 {driverSpeedKmh}
               </span>
-              <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
                 km/h
               </span>
             </div>
@@ -303,8 +303,8 @@ export function CoPilotHud({
             <div
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 tabular-nums text-[13px] font-bold ${
                 typeof displayedSpeedLimit === "number"
-                  ? "border-red-500 bg-zinc-100 text-zinc-950"
-                  : "border-zinc-700 bg-zinc-900 text-zinc-500"
+                  ? "border-red-500 bg-ink text-canvas"
+                  : "border-white/10 bg-elevated text-ink-muted"
               }`}
             >
               {displayedSpeedLimit ?? "—"}
@@ -316,16 +316,16 @@ export function CoPilotHud({
               <div>
                 <div
                   dir="ltr"
-                  className="tabular-nums text-[14px] font-semibold text-zinc-100"
+                  className="tabular-nums text-[14px] font-semibold text-ink"
                 >
                   {closestHazard.distanceMeters} m
                 </div>
-                <div className="truncate text-[11px] text-zinc-400">
+                <div className="truncate text-[11px] text-ink-secondary">
                   {closestHazard.hazard.label}
                 </div>
               </div>
             ) : (
-              <div className="text-[11px] text-zinc-500">
+              <div className="text-[11px] text-ink-muted">
                 {t.copilotNoHazardAhead}
               </div>
             )}
@@ -365,18 +365,18 @@ export function CoPilotHud({
         )}
 
         {/* Controls Footer */}
-        <div className="space-y-2 border-t border-white/[0.06] bg-zinc-950/55 px-3.5 py-2.5">
+        <div className="space-y-2.5 border-t border-white/[0.06] bg-[#0b0d10]/45 px-4 py-3">
           {/* Vehicle Class Segmented Selector */}
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-zinc-900 p-0.5 text-[10px] font-medium">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0d10]/60 p-1 text-[10px] font-medium">
             {(["car", "moto", "truck"] as const).map((vc) => (
               <button
                 key={vc}
                 type="button"
                 onClick={() => onChangeVehicleClass(vc)}
-                className={`rounded-md px-2 py-1 transition ${
+                className={`triq-focus rounded-lg px-2 py-1.5 transition ${
                   vehicleClass === vc
-                    ? "bg-zinc-800 text-zinc-100"
-                    : "text-zinc-500 hover:text-zinc-300"
+                    ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                    : "text-ink-muted hover:text-ink-secondary"
                 }`}
               >
                 {t.vehicleClasses[vc]}
@@ -385,14 +385,14 @@ export function CoPilotHud({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border border-white/[0.08] bg-zinc-900 p-0.5 text-[11px]">
+            <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0b0d10]/60 p-1 text-[11px]">
               <button
                 type="button"
                 onClick={() => onSwitchDriveMode("gps")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+                className={`triq-focus inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium transition ${
                   mode === "gps"
-                    ? "bg-zinc-800 text-zinc-100"
-                    : "text-zinc-500 hover:text-zinc-300"
+                    ? "bg-elevated text-ink shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                    : "text-ink-muted hover:text-ink-secondary"
                 }`}
               >
                 <Compass className="h-3 w-3" strokeWidth={1.75} />
@@ -403,10 +403,10 @@ export function CoPilotHud({
                 disabled={!hasActiveRoute}
                 title={hasActiveRoute ? undefined : t.copilotNoRouteForSim}
                 onClick={() => onSwitchDriveMode("simulate")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition disabled:opacity-40 ${
+                className={`triq-focus inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium transition disabled:opacity-40 ${
                   mode === "simulate"
-                    ? "bg-blue-500/20 text-blue-300"
-                    : "text-zinc-500 hover:text-zinc-300"
+                    ? "bg-accent-soft text-accent-ink"
+                    : "text-ink-muted hover:text-ink-secondary"
                 }`}
               >
                 <Navigation className="h-3 w-3" strokeWidth={1.75} />
@@ -422,7 +422,7 @@ export function CoPilotHud({
                   aria-label={
                     simPaused ? t.copilotResumeBtn : t.copilotPauseBtn
                   }
-                  className="rounded-md border border-white/10 bg-zinc-900 p-1.5 text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                  className="triq-focus rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-ink-secondary transition hover:border-white/20 hover:text-ink"
                 >
                   {simPaused ? (
                     <Play className="h-3 w-3" strokeWidth={1.75} />
@@ -437,8 +437,8 @@ export function CoPilotHud({
                     onClick={() => onChangeSimSpeedMultiplier(mult)}
                     className={`tabular-nums rounded-md border px-1.5 py-1 text-[10px] font-semibold transition ${
                       simSpeedMultiplier === mult
-                        ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
-                        : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                        ? "border-accent/40 bg-accent-soft text-accent-ink"
+                        : "border-white/10 bg-white/[0.04] text-ink-secondary hover:border-white/20 hover:text-ink"
                     }`}
                   >
                     {mult}x
@@ -449,11 +449,11 @@ export function CoPilotHud({
           </div>
 
           {mode === "simulate" && (
-            <div className="flex items-center gap-2 text-[10px] text-zinc-400">
+            <div className="flex items-center gap-2 text-[10px] text-ink-secondary">
               <span className="shrink-0">{t.copilotSimulatingLabel}</span>
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
                 <div
-                  className="h-full bg-blue-500 transition-all duration-150"
+                  className="h-full bg-accent transition-all duration-150"
                   style={{ width: `${simProgressPct}%` }}
                 />
               </div>
@@ -466,18 +466,18 @@ export function CoPilotHud({
               <button
                 type="button"
                 onClick={cycleAudioMode}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-200 transition hover:bg-zinc-800"
+                className="triq-focus inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-ink-secondary transition hover:border-white/20 hover:text-ink"
               >
                 {audioMode === "voice_and_chime" ? (
                   <Volume2
-                    className="h-3 w-3 text-blue-400"
+                    className="h-3 w-3 text-accent-ink"
                     strokeWidth={1.75}
                   />
                 ) : audioMode === "chime_only" ? (
                   <Bell className="h-3 w-3 text-amber-400" strokeWidth={1.75} />
                 ) : (
                   <VolumeX
-                    className="h-3 w-3 text-zinc-500"
+                    className="h-3 w-3 text-ink-muted"
                     strokeWidth={1.75}
                   />
                 )}
@@ -487,7 +487,7 @@ export function CoPilotHud({
               <button
                 type="button"
                 onClick={onTestAudio}
-                className="rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                className="triq-focus rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-ink-secondary transition hover:border-white/20 hover:text-ink"
               >
                 {t.copilotTestAudioBtn}
               </button>
@@ -500,7 +500,7 @@ export function CoPilotHud({
                 className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
                   visualFlashEnabled
                     ? "border-red-500/35 bg-red-500/12 text-red-300"
-                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                    : "border-white/10 bg-white/[0.04] text-ink-secondary hover:border-white/20 hover:text-ink"
                 }`}
               >
                 <Zap className="h-2.5 w-2.5" strokeWidth={1.75} />
@@ -511,8 +511,8 @@ export function CoPilotHud({
                 onClick={onToggleAutoFollow}
                 className={`rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
                   autoFollow
-                    ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
-                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                    ? "border-accent/35 bg-accent-soft text-accent-ink"
+                    : "border-white/10 bg-white/[0.04] text-ink-secondary hover:border-white/20 hover:text-ink"
                 }`}
               >
                 {t.copilotAutoFollow}
@@ -523,7 +523,7 @@ export function CoPilotHud({
                 className={`rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
                   includeAmbush
                     ? "border-amber-500/35 bg-amber-500/12 text-amber-300"
-                    : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                    : "border-white/10 bg-white/[0.04] text-ink-secondary hover:border-white/20 hover:text-ink"
                 }`}
               >
                 {t.copilotIncludeAmbush}

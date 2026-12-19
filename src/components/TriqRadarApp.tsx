@@ -48,8 +48,8 @@ const DynamicTacticalMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#09090B] text-xs text-zinc-500">
-        TriqRadar...
+      <div className="flex h-full w-full items-center justify-center bg-canvas text-xs font-medium tracking-wide text-ink-muted">
+        TriqRadar · Initialisation
       </div>
     ),
   },
@@ -888,12 +888,12 @@ export function TriqRadarApp() {
   return (
     <main
       dir={language === "dar" ? "rtl" : "ltr"}
-      className="relative h-[100dvh] w-screen overflow-hidden bg-[#09090B]"
+      className="relative h-[100dvh] w-screen overflow-hidden bg-canvas"
     >
       {showVisualEdgeFlash && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-[990] border-[4px] border-red-500/80 animate-pulse"
+          className="pointer-events-none fixed inset-0 z-[990] border-[3px] border-red-500/90 motion-safe:animate-pulse"
         />
       )}
       {/* Full-bleed Map Canvas */}
@@ -1108,7 +1108,7 @@ export function TriqRadarApp() {
 
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="pointer-events-none fixed bottom-[154px] left-1/2 z-[950] -translate-x-1/2 rounded-xl border border-white/12 bg-zinc-900/95 px-3.5 py-2 text-[12px] font-medium text-zinc-100 shadow-2xl backdrop-blur-xl md:bottom-5">
+        <div className="triq-glass pointer-events-none fixed bottom-[270px] left-1/2 z-[950] max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-xl px-3.5 py-2 text-[12px] font-medium text-ink md:bottom-5">
           {toastMessage}
         </div>
       )}

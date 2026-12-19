@@ -12,6 +12,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
+import { MapTelemetryHud } from "@/components/MapTelemetryHud";
 import { ReportTypeIcon } from "@/components/ReportTypeIcon";
 import { formatCountdown, formatTimeAgo } from "@/lib/format";
 import type { Translations } from "@/lib/i18n";
@@ -101,7 +102,7 @@ const AMBUSH_LINE_LAYER_ID = "triq-ambush-line";
 const ALT_ROUTE_SOURCE_ID = "triq-alt-route-source";
 const ALT_ROUTE_LAYER_ID = "triq-alt-route-line";
 const PRIMARY_ROUTE_SOURCE_ID = "triq-primary-route-source";
-const PRIMARY_ROUTE_GLOW_LAYER_ID = "triq-primary-route-glow";
+// const PRIMARY_ROUTE_GLOW_LAYER_ID = "triq-primary-route-glow";
 const PRIMARY_ROUTE_CASING_LAYER_ID = "triq-primary-route-casing";
 const PRIMARY_ROUTE_CORE_LAYER_ID = "triq-primary-route-core";
 const ROUTE_CHEVRON_SOURCE_ID = "triq-route-chevron-source";
@@ -172,8 +173,8 @@ function createAnchoredShell(headHtml: string, stemColor: string): HTMLDivElemen
   wrap.style.cssText =
     "display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none;transition:transform 160ms cubic-bezier(0.16,1,0.3,1);";
   wrap.innerHTML = `${headHtml}
-    <div style="width:1.5px;height:7px;background:${stemColor};opacity:0.85;"></div>
-    <div style="width:10px;height:4px;border-radius:9999px;background:rgba(0,0,0,0.65);box-shadow:0 0 4px rgba(0,0,0,0.75);"></div>`;
+    <div style="width:1.5px;height:7px;background:${stemColor};opacity:0.9;"></div>
+    <div style="width:10px;height:4px;border-radius:2px;background:rgba(0,0,0,0.6);"></div>`;
   return wrap;
 }
 
@@ -193,11 +194,11 @@ function createFixedRadarEl(
 
   const head =
     typeof speedLimit === "number"
-      ? `<div style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:9999px;background:rgba(14,14,18,0.94);border:1px solid ${borderColor};color:#f4f4f5;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 4px 12px rgba(0,0,0,0.65);font-variant-numeric:tabular-nums;">
+      ? `<div style="display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:9999px;background:rgba(14,17,21,0.92);border:1px solid ${borderColor};color:#f4f4f5;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-variant-numeric:tabular-nums;">
            <span style="color:${iconColor};display:flex;align-items:center;">${CAMERA_GLYPH}</span>
            <span style="font-size:10px;font-weight:700;line-height:1;">${speedLimit}</span>
          </div>`
-      : `<div style="width:22px;height:22px;border-radius:9999px;background:rgba(14,14,18,0.94);border:1px solid ${borderColor};color:${iconColor};display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 4px 12px rgba(0,0,0,0.65);">
+      : `<div style="width:20px;height:20px;border-radius:9999px;background:rgba(14,17,21,0.92);border:1px solid ${borderColor};color:${iconColor};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.3);">
            ${CAMERA_GLYPH}
          </div>`;
 
@@ -210,7 +211,7 @@ function createLiveReportEl(report: LiveReport): HTMLDivElement {
     report.source === "waze_live"
       ? "border:1.5px solid #38bdf8;"
       : "border:1.5px solid rgba(255,255,255,0.24);";
-  const head = `<div style="width:28px;height:28px;border-radius:9px;background:${bg};${ring}color:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),0 6px 16px rgba(0,0,0,0.7);">
+  const head = `<div style="width:28px;height:28px;border-radius:8px;background:${bg};${ring}color:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,0.18),0 2px 8px rgba(0,0,0,0.35);">
     ${glyph}
   </div>`;
   return createAnchoredShell(head, bg);
@@ -219,7 +220,7 @@ function createLiveReportEl(report: LiveReport): HTMLDivElement {
 function createAmbushPillEl(probability: number): HTMLDivElement {
   const el = document.createElement("div");
   el.style.cssText =
-    "display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:rgba(14,14,18,0.92);border:1px solid rgba(217,119,6,0.5);color:#fbbf24;font-size:10px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.55);";
+    "display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:rgba(14,14,18,0.9);border:1px solid rgba(217,119,6,0.5);color:#fbbf24;font-size:10px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.3);";
   el.textContent = `${probability}%`;
   return el;
 }
@@ -227,7 +228,7 @@ function createAmbushPillEl(probability: number): HTMLDivElement {
 function createEndpointEl(label: "A" | "B"): HTMLDivElement {
   const bg = label === "A" ? "#18181b" : "#3b82f6";
   const border = label === "A" ? "#e4e4e7" : "#ffffff";
-  const head = `<div style="width:26px;height:26px;border-radius:9999px;background:${bg};border:2px solid ${border};color:#ffffff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,0.7);">
+  const head = `<div style="width:26px;height:26px;border-radius:9999px;background:${bg};border:2px solid ${border};color:#ffffff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.3);">
     ${label}
   </div>`;
   return createAnchoredShell(head, border);
@@ -241,7 +242,7 @@ function createDriverPuckEl(headingDeg: number | null): HTMLDivElement {
   const el = document.createElement("div");
   el.style.cssText =
     "width:38px;height:38px;display:flex;align-items:center;justify-content:center;pointer-events:none;";
-  el.innerHTML = `<div style="width:32px;height:32px;border-radius:9999px;background:linear-gradient(180deg,#60a5fa 0%,#2563eb 100%);border:2px solid #ffffff;box-shadow:0 0 0 6px rgba(59,130,246,0.22),0 8px 20px rgba(0,0,0,0.75);display:flex;align-items:center;justify-content:center;transform:rotate(${rotation}deg);transition:transform 160ms linear;">
+  el.innerHTML = `<div style="width:32px;height:32px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;transform:rotate(${rotation}deg);transition:transform 160ms cubic-bezier(0.16,1,0.3,1);">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff">
       <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
     </svg>
@@ -440,20 +441,6 @@ export function TacticalMap({
         data: snap.primaryRoute,
       });
     }
-    if (!map.getLayer(PRIMARY_ROUTE_GLOW_LAYER_ID)) {
-      map.addLayer({
-        id: PRIMARY_ROUTE_GLOW_LAYER_ID,
-        type: "line",
-        source: PRIMARY_ROUTE_SOURCE_ID,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": "#3b82f6",
-          "line-width": 14,
-          "line-opacity": 0.16,
-          "line-blur": 6,
-        },
-      });
-    }
     if (!map.getLayer(PRIMARY_ROUTE_CASING_LAYER_ID)) {
       map.addLayer({
         id: PRIMARY_ROUTE_CASING_LAYER_ID,
@@ -461,9 +448,9 @@ export function TacticalMap({
         source: PRIMARY_ROUTE_SOURCE_ID,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
-          "line-color": "#09090b",
+          "line-color": "#0b0d10",
           "line-width": 9,
-          "line-opacity": 0.85,
+          "line-opacity": 0.9,
         },
       });
     }
@@ -544,7 +531,7 @@ export function TacticalMap({
               id: "background",
               type: "background",
               paint: {
-                "background-color": basemap === "light" ? "#E2E8F0" : "#09090B",
+                "background-color": basemap === "light" ? "#E2E8F0" : "#0b0d10",
               },
             },
           ],
@@ -1111,7 +1098,7 @@ export function TacticalMap({
     if (userLocation) {
       const gpsEl = document.createElement("div");
       gpsEl.style.cssText =
-        "width:14px;height:14px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 0 0 4px rgba(59,130,246,0.28);";
+        "width:14px;height:14px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);";
       overlayMarkersRef.current.push(
         new maplibregl.Marker({ element: gpsEl, anchor: "center" })
           .setLngLat([userLocation.lng, userLocation.lat])
@@ -1123,7 +1110,7 @@ export function TacticalMap({
       const previewEl = document.createElement("div");
       previewEl.style.cssText =
         "position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;";
-      previewEl.innerHTML = `<span style="position:absolute;inset:0;border-radius:9999px;background:rgba(59,130,246,0.22);border:1px solid rgba(59,130,246,0.55);"></span>
+      previewEl.innerHTML = `<span style="position:absolute;inset:0;border-radius:9999px;background:#3b82f6;border:1px solid rgba(59,130,246,0.55);box-shadow:0 2px 8px rgba(0,0,0,0.35);"></span>
         <div style="width:12px;height:12px;border-radius:9999px;background:#3b82f6;border:2px solid #ffffff;"></div>`;
       overlayMarkersRef.current.push(
         new maplibregl.Marker({ element: previewEl, anchor: "center" })
@@ -1344,15 +1331,15 @@ export function TacticalMap({
 
   if (!webglSupported) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#09090B] p-6">
+      <div className="flex h-full w-full items-center justify-center bg-canvas p-6">
         <div className="triq-glass max-w-md rounded-2xl p-6 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-zinc-900 text-blue-400">
+          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-elevated text-accent-ink">
             <Compass className="h-5 w-5" strokeWidth={1.75} />
           </div>
-          <h2 className="text-[14px] font-semibold text-zinc-100">
+          <h2 className="text-[14px] font-semibold text-ink">
             {t.webglUnavailableTitle}
           </h2>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-400">
+          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">
             {t.webglUnavailableBody}
           </p>
         </div>
@@ -1361,11 +1348,16 @@ export function TacticalMap({
   }
 
   return (
-    <div className="relative h-full w-full bg-[#09090B]">
+    <div className="relative h-full w-full bg-canvas">
       <div
         ref={containerRef}
         dir="ltr"
         className="h-full w-full outline-none"
+      />
+
+      <MapTelemetryHud
+        map={mapReady ? mapRef.current : null}
+        hidden={coPilotActive || isPickingLocation}
       />
 
       {popupContainer &&
@@ -1373,19 +1365,19 @@ export function TacticalMap({
         createPortal(
           <div
             dir={language === "dar" ? "rtl" : "ltr"}
-            className="min-w-[248px] max-w-[296px] p-3.5 text-zinc-100"
+            className="min-w-[248px] max-w-[296px] p-3.5 text-ink"
           >
             {resolvedPopupData.kind === "fixed" && (
               <div className="space-y-2.5">
                 <div className="flex items-start gap-2.5 pr-4">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-800/80 text-zinc-300">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-ink-secondary">
                     <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium leading-tight text-zinc-100">
+                    <div className="text-[13px] font-medium leading-tight text-ink">
                       {resolvedPopupData.radar.name}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                    <div className="mt-0.5 text-[11px] text-ink-secondary">
                       {resolvedPopupData.radar.road} ·{" "}
                       {resolvedPopupData.radar.city}
                     </div>
@@ -1402,7 +1394,7 @@ export function TacticalMap({
                       typeof effectiveSpeed === "number" && (
                         <span
                           dir="ltr"
-                          className="tabular-nums rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100"
+                          className="tabular-nums rounded border border-white/10 bg-elevated px-1.5 py-0.5 text-[11px] font-semibold text-ink"
                         >
                           {effectiveSpeed} km/h
                         </span>
@@ -1419,10 +1411,10 @@ export function TacticalMap({
                           : "community_estimate");
                     const badgeClass =
                       status === "osm_verified"
-                        ? "border-blue-500/35 bg-blue-500/12 text-blue-300"
+                        ? "border-accent/35 bg-accent-soft text-accent-ink"
                         : status === "lufop_verified"
                           ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300"
-                          : "border-white/10 bg-zinc-900/80 text-zinc-400";
+                          : "border-white/10 bg-elevated text-ink-secondary";
                     const label =
                       status === "osm_verified"
                         ? t.fixedRadarSourceOsm
@@ -1436,7 +1428,7 @@ export function TacticalMap({
                         >
                           {label}
                         </span>
-                        <span className="font-mono rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 text-[9px] text-zinc-400">
+                        <span className="font-mono rounded border border-white/10 bg-canvas px-1.5 py-0.5 text-[9px] text-ink-secondary">
                           {status}
                         </span>
                       </>
@@ -1445,7 +1437,7 @@ export function TacticalMap({
                 </div>
 
                 {resolvedPopupData.radar.direction && (
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-ink-secondary">
                     {resolvedPopupData.radar.direction}
                   </p>
                 )}
@@ -1459,12 +1451,12 @@ export function TacticalMap({
                     <Flame className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium leading-tight text-zinc-100">
+                    <div className="text-[13px] font-medium leading-tight text-ink">
                       {language === "dar"
                         ? resolvedPopupData.zone.nameDar
                         : resolvedPopupData.zone.nameFr}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                    <div className="mt-0.5 text-[11px] text-ink-secondary">
                       {resolvedPopupData.zone.roadName}
                     </div>
                   </div>
@@ -1485,10 +1477,10 @@ export function TacticalMap({
                       {resolvedPopupData.zone.probabilities[timeFilter]}%
                     </span>
                   </div>
-                  <div className="text-[11px] text-zinc-400 tabular-nums">
+                  <div className="text-[11px] text-ink-secondary tabular-nums">
                     {t.peakWindowLabel}: {resolvedPopupData.zone.peakWindow}
                   </div>
-                  <p className="text-[11px] leading-relaxed text-zinc-300">
+                  <p className="text-[11px] leading-relaxed text-ink-secondary">
                     {language === "dar"
                       ? resolvedPopupData.zone.descriptionDar
                       : resolvedPopupData.zone.descriptionFr}
@@ -1521,7 +1513,7 @@ export function TacticalMap({
                         {t.alertTypes[resolvedPopupData.report.type]}
                       </span>
                       {resolvedPopupData.report.source === "telegram" && (
-                        <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                        <span className="rounded border border-white/10 bg-elevated px-1.5 py-0.5 text-[10px] text-ink-secondary">
                           {t.viaTelegramTag}
                         </span>
                       )}
@@ -1531,24 +1523,24 @@ export function TacticalMap({
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[13px] font-medium leading-tight text-zinc-100">
+                    <div className="mt-0.5 text-[13px] font-medium leading-tight text-ink">
                       {resolvedPopupData.report.locationLabel}
                     </div>
                   </div>
                 </div>
 
                 {resolvedPopupData.report.note && (
-                  <p className="text-[12px] leading-relaxed text-zinc-300">
+                  <p className="text-[12px] leading-relaxed text-ink-secondary">
                     {resolvedPopupData.report.note}
                   </p>
                 )}
 
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-900/90 px-2.5 py-1.5 text-[11px]">
-                  <span className="flex items-center gap-1.5 tabular-nums text-zinc-300">
-                    <Clock className="h-3 w-3 text-zinc-400" strokeWidth={1.75} />
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-elevated px-2.5 py-1.5 text-[11px]">
+                  <span className="flex items-center gap-1.5 tabular-nums text-ink-secondary">
+                    <Clock className="h-3 w-3 text-ink-secondary" strokeWidth={1.75} />
                     <span>
                       {t.ttlRemaining}{" "}
-                      <strong className="font-medium text-zinc-100">
+                      <strong className="font-medium text-ink">
                         {formatCountdown(
                           resolvedPopupData.report.expiresAt,
                           nowMs,
@@ -1566,7 +1558,7 @@ export function TacticalMap({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                <div className="flex items-center justify-between text-[11px] text-ink-muted">
                   <span>
                     {formatTimeAgo(
                       resolvedPopupData.report.createdAt,
@@ -1574,7 +1566,7 @@ export function TacticalMap({
                       language,
                     )}
                   </span>
-                  <span className="inline-flex items-center gap-2.5 tabular-nums text-zinc-400">
+                  <span className="inline-flex items-center gap-2.5 tabular-nums text-ink-secondary">
                     <span className="inline-flex items-center gap-1">
                       <ThumbsUp className="h-3 w-3" strokeWidth={1.75} />
                       {resolvedPopupData.report.confirmations}
@@ -1587,7 +1579,7 @@ export function TacticalMap({
                 </div>
 
                 {resolvedPopupData.report.source === "waze_live" ? (
-                  <div className="rounded-lg border border-white/[0.08] bg-zinc-900/70 px-2.5 py-1.5 text-center text-[11px] text-zinc-400">
+                  <div className="rounded-lg border border-white/[0.08] bg-elevated px-2.5 py-1.5 text-center text-[11px] text-ink-secondary">
                     {t.wazeReadOnlyNote}
                   </div>
                 ) : (
@@ -1598,14 +1590,14 @@ export function TacticalMap({
                       onClick={() =>
                         handleVote(resolvedPopupData.report.id, "confirm")
                       }
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/90 px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 transition hover:bg-zinc-700/80 disabled:opacity-50"
+                      className="triq-focus flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-white/20 hover:bg-white/[0.07] hover:text-ink disabled:opacity-50"
                     >
                       <ThumbsUp
                         className="h-3 w-3 text-emerald-400"
                         strokeWidth={1.75}
                       />
                       <span>{t.stillThereBtn}</span>
-                      <span className="tabular-nums text-[10px] text-zinc-400">
+                      <span className="tabular-nums text-[10px] text-ink-secondary">
                         +15m
                       </span>
                     </button>
@@ -1615,7 +1607,7 @@ export function TacticalMap({
                       onClick={() =>
                         handleVote(resolvedPopupData.report.id, "gone")
                       }
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
                     >
                       <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
                       <span>{t.goneBtn}</span>

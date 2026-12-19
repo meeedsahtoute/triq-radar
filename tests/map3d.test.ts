@@ -102,7 +102,7 @@ describe("3D MapLibre Obsidian Style Transforms & Fallbacks", () => {
 
     const bg = transformed.layers.find((l) => l.id === "background");
     expect(bg && "paint" in bg ? bg.paint : null).toMatchObject({
-      "background-color": "#09090B",
+      "background-color": "#0b0d10",
     });
 
     const hillIdx = transformed.layers.findIndex(

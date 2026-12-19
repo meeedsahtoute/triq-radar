@@ -144,7 +144,7 @@ function refineDarkLayerPaint(layer: LayerSpecification): LayerSpecification {
   if (layer.id === "background" && layer.type === "background") {
     return {
       ...layer,
-      paint: { ...(layer.paint ?? {}), "background-color": "#09090B" },
+      paint: { ...(layer.paint ?? {}), "background-color": "#0b0d10" },
     };
   }
   if (layer.id === "water" && layer.type === "fill") {
@@ -187,7 +187,7 @@ function refineDarkLayerPaint(layer: LayerSpecification): LayerSpecification {
   if (layer.id === "highway_major_casing" && layer.type === "line") {
     return {
       ...layer,
-      paint: { ...(layer.paint ?? {}), "line-color": "#09090B" },
+      paint: { ...(layer.paint ?? {}), "line-color": "#0b0d10" },
     };
   }
   if (layer.id === "highway_major_inner" && layer.type === "line") {
@@ -205,7 +205,7 @@ function refineDarkLayerPaint(layer: LayerSpecification): LayerSpecification {
   if (layer.id === "highway_motorway_casing" && layer.type === "line") {
     return {
       ...layer,
-      paint: { ...(layer.paint ?? {}), "line-color": "#09090B" },
+      paint: { ...(layer.paint ?? {}), "line-color": "#0b0d10" },
     };
   }
   if (layer.id === "highway_motorway_inner" && layer.type === "line") {
@@ -330,7 +330,7 @@ export function buildSatellite3DStyle(is3D: boolean): StyleSpecification {
       {
         id: "background",
         type: "background",
-        paint: { "background-color": "#09090B" },
+        paint: { "background-color": "#0b0d10" },
       },
       {
         id: "satellite-raster",
@@ -379,7 +379,7 @@ export function buildRasterFallbackStyle(
         id: "background",
         type: "background",
         paint: {
-          "background-color": basemap === "dark" ? "#09090B" : "#E2E8F0",
+          "background-color": basemap === "dark" ? "#0b0d10" : "#E2E8F0",
         },
       },
       {
